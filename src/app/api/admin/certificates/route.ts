@@ -22,8 +22,8 @@ const placementSchema = z.object({
 
 const configUpdateSchema = z.object({
   name: placementSchema,
-  certificateId: placementSchema,
-  issueDate: placementSchema,
+  certificateId: placementSchema.optional(),
+  issueDate: placementSchema.optional(),
 });
 
 const regenerateSchema = z.object({

@@ -213,33 +213,15 @@ export async function renderPersonalizedCertificatePdf(params: {
   } else {
     boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   }
-  const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
-  const formattedDate = new Date(issuedAt).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-
+  // Only render Ambassador Full Name onto the certificate template
+  void certificateId;
+  void issuedAt;
   drawAlignedText({
     page,
     text: fullName,
     placement: config.name,
     font: boldFont,
-  });
-
-  drawAlignedText({
-    page,
-    text: `Certificate ID: ${certificateId}`,
-    placement: config.certificateId,
-    font: regularFont,
-  });
-
-  drawAlignedText({
-    page,
-    text: `Issued: ${formattedDate}`,
-    placement: config.issueDate,
-    font: regularFont,
   });
 
   return pdfDoc.save();
