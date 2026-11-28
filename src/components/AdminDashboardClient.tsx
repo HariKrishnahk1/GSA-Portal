@@ -1018,9 +1018,17 @@ export function AdminDashboardClient({
 
                       {/* Live Placement Overlays */}
                       {[
-                        { label: "Sample Ambassador Name", cfg: certConfig.name },
-                        { label: "Certificate ID: GSA-2026-AB12CD34", cfg: certConfig.certificateId },
-                        { label: "Issued: November 28, 2026", cfg: certConfig.issueDate },
+                        { label: "Sample Ambassador Name", cfg: certConfig.name, isName: true },
+                        {
+                          label: "Certificate ID: GSA-2026-AB12CD34",
+                          cfg: certConfig.certificateId,
+                          isName: false,
+                        },
+                        {
+                          label: "Issued: November 28, 2026",
+                          cfg: certConfig.issueDate,
+                          isName: false,
+                        },
                       ].map((overlay, idx) => (
                         <div
                           key={idx}
@@ -1029,6 +1037,9 @@ export function AdminDashboardClient({
                             top: `${overlay.cfg.yPercent}%`,
                             color: overlay.cfg.color,
                             fontSize: `${Math.max(10, Math.round(overlay.cfg.fontSize * 0.65))}px`,
+                            fontFamily: overlay.isName
+                              ? "'CertificateGoogleSans', sans-serif"
+                              : undefined,
                             transform:
                               overlay.cfg.align === "center"
                                 ? "translate(-50%, -50%)"
@@ -1036,7 +1047,7 @@ export function AdminDashboardClient({
                                   ? "translate(-100%, -50%)"
                                   : "translate(0%, -50%)",
                           }}
-                          className="pointer-events-none absolute whitespace-nowrap rounded border border-dashed border-blue-400/70 bg-white/40 px-1.5 py-0.5 font-semibold"
+                          className="pointer-events-none absolute whitespace-nowrap rounded border border-dashed border-blue-400/70 bg-white/40 px-1.5 py-0.5 font-bold"
                         >
                           {overlay.label}
                         </div>

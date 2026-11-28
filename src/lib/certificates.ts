@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { getCertificateBucket } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -6,6 +9,24 @@ import { logAuditEvent } from "@/lib/audit";
 import type { CertificateConfig, CertificateRecord, CertificateTextPlacement } from "@/types";
 
 const CERTIFICATE_CONFIG_KEY = "certificate_config";
+const GOOGLE_SANS_BOLD_PATH = path.join(process.cwd(), "public", "fonts", "GoogleSans-Bold.ttf");
+
+let cachedGoogleSansBoldBytes: Uint8Array | null = null;
+
+function getGoogleSansBoldBytes(): Uint8Array | null {
+  if (cachedGoogleSansBoldBytes) {
+    return cachedGoogleSansBoldBytes;
+  }
+  try {
+    if (fs.existsSync(GOOGLE_SANS_BOLD_PATH)) {
+      cachedGoogleSansBoldBytes = new Uint8Array(fs.readFileSync(GOOGLE_SANS_BOLD_PATH));
+      return cachedGoogleSansBoldBytes;
+    }
+  } catch {
+    // Fall back to HelveticaBold if font file cannot be read
+  }
+  return null;
+}
 
 export const DEFAULT_CERTIFICATE_CONFIG: CertificateConfig = {
   templatePath: null,
@@ -184,7 +205,14 @@ export async function renderPersonalizedCertificatePdf(params: {
     );
   }
 
-  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const customFontBytes = getGoogleSansBoldBytes();
+  let boldFont;
+  if (customFontBytes) {
+    pdfDoc.registerFontkit(fontkit);
+    boldFont = await pdfDoc.embedFont(customFontBytes, { subset: true });
+  } else {
+    boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  }
   const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   const formattedDate = new Date(issuedAt).toLocaleDateString("en-US", {
