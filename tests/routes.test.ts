@@ -1,13 +1,16 @@
 import crypto from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockSyncExcel, mockSupabase, mockRecordWebhook } = vi.hoisted(() => ({
-  mockSyncExcel: vi.fn(),
-  mockSupabase: {
-    from: vi.fn(),
-  },
-  mockRecordWebhook: vi.fn(),
-}));
+const { mockSyncExcel, mockSupabase, mockRecordWebhook, mockGetSurveySettings, mockCheckEligibility } =
+  vi.hoisted(() => ({
+    mockSyncExcel: vi.fn(),
+    mockSupabase: {
+      from: vi.fn(),
+    },
+    mockRecordWebhook: vi.fn(),
+    mockGetSurveySettings: vi.fn(),
+    mockCheckEligibility: vi.fn(),
+  }));
 
 vi.mock("@/lib/excel", () => ({
   ExcelSyncError: class ExcelSyncError extends Error {},
@@ -24,10 +27,22 @@ vi.mock("@/lib/audit", () => ({
 
 vi.mock("@/lib/surveys", () => ({
   recordVerifiedSurveySubmission: mockRecordWebhook,
+  getSurveySettings: mockGetSurveySettings,
+}));
+
+vi.mock("@/lib/certificates", () => ({
+  checkAmbassadorEligibility: mockCheckEligibility,
 }));
 
 import { POST as loginPost } from "@/app/api/auth/login/route";
 import { POST as webhookPost } from "@/app/api/webhooks/google-forms/route";
+import { POST as tallySubmitPost } from "@/app/api/ambassador/survey-submitted/route";
+import { createSessionToken } from "@/lib/auth";
+import { cookies } from "next/headers";
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(),
+}));
 
 function makeScryptHash(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -198,5 +213,65 @@ describe("API routes security and business logic", () => {
     const json = (await valid.json()) as { ok: boolean; recorded: boolean };
     expect(json.ok).toBe(true);
     expect(json.recorded).toBe(true);
+  });
+
+  it("records embedded Tally.FormSubmitted completion for authenticated ambassador and blocks locked post_survey", async () => {
+    const token = createSessionToken({
+      role: "ambassador",
+      email: "amb@college.edu",
+      ambassadorId: "22222222-2222-2222-2222-222222222222",
+      fullName: "Priya",
+    });
+
+    vi.mocked(cookies).mockResolvedValue({
+      get: () => ({ value: token }),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+    mockGetSurveySettings.mockResolvedValue({
+      pre_survey: {
+        survey_url: "https://producttrialsurvey.geministudentambassador.com/",
+        is_unlocked: true,
+      },
+      post_survey: {
+        survey_url: "https://producttrialfeedback.geministudentambassador.com/",
+        is_unlocked: false,
+      },
+    });
+
+    const lockedPost = await tallySubmitPost(
+      new Request("http://localhost:3000/api/ambassador/survey-submitted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          surveyType: "post_survey",
+          submissionId: "sub_999",
+          origin: "https://producttrialfeedback.geministudentambassador.com",
+        }),
+      })
+    );
+    expect(lockedPost.status).toBe(403);
+
+    mockRecordWebhook.mockResolvedValue({
+      recorded: true,
+      duplicate: false,
+      ambassadorId: "22222222-2222-2222-2222-222222222222",
+    });
+    mockCheckEligibility.mockResolvedValue({ eligible: false });
+
+    const preOk = await tallySubmitPost(
+      new Request("http://localhost:3000/api/ambassador/survey-submitted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          surveyType: "pre_survey",
+          submissionId: "sub_123",
+          origin: "https://producttrialsurvey.geministudentambassador.com",
+        }),
+      })
+    );
+    expect(preOk.status).toBe(200);
+    const preJson = (await preOk.json()) as { ok: boolean; recorded: boolean };
+    expect(preJson.ok).toBe(true);
+    expect(preJson.recorded).toBe(true);
   });
 });
