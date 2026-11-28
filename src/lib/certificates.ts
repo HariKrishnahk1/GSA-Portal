@@ -209,7 +209,8 @@ export async function renderPersonalizedCertificatePdf(params: {
   let boldFont;
   if (customFontBytes) {
     pdfDoc.registerFontkit(fontkit);
-    boldFont = await pdfDoc.embedFont(customFontBytes, { subset: true });
+    // Do NOT enable subsetting here: @pdf-lib/fontkit corrupts glyf/loca tables on large GoogleSans-Bold.ttf (7,536 glyphs)
+    boldFont = await pdfDoc.embedFont(customFontBytes, { subset: false });
   } else {
     boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   }

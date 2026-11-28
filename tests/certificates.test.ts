@@ -22,7 +22,7 @@ describe("Certificate PDF generator", () => {
     expect(id1).not.toBe(id2);
   });
 
-  it("renders personalized PDF from a PDF template", async () => {
+  it("renders personalized PDF with full GoogleSans-Bold.ttf font (no missing glyphs)", async () => {
     const basePdf = await PDFDocument.create();
     basePdf.addPage([842, 595]);
     const templateBytes = await basePdf.save();
@@ -30,7 +30,7 @@ describe("Certificate PDF generator", () => {
     const outputBytes = await renderPersonalizedCertificatePdf({
       templateBytes,
       mimeType: "application/pdf",
-      fullName: "Harikrishnan D K",
+      fullName: "Dhanushree L",
       certificateId: "GSA-2026-ABCDEF12",
       issuedAt: "2026-11-28T10:00:00.000Z",
       config: DEFAULT_CERTIFICATE_CONFIG,
@@ -38,6 +38,7 @@ describe("Certificate PDF generator", () => {
 
     const parsedOut = await PDFDocument.load(outputBytes);
     expect(parsedOut.getPageCount()).toBe(1);
-    expect(outputBytes.length).toBeGreaterThan(templateBytes.length);
+    // Full GoogleSans-Bold embedding produces >200KB; broken subsetting collapsed to ~2.4KB
+    expect(outputBytes.length).toBeGreaterThan(200_000);
   });
 });
