@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, ExternalLink, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
 import { GsaLogo } from "@/components/GsaBranding";
 import { AmbassadorInfoPopup } from "@/components/AmbassadorInfoPopup";
 
@@ -156,20 +156,11 @@ export function EmbeddedSurveyClient({
                 Completed! View Dashboard
               </Link>
             ) : (
-              <span className="hidden items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-[11px] font-medium text-[#1a73e8] md:inline-flex">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-[11px] font-medium text-[#1a73e8]">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Signed in: {ambassadorEmail}
               </span>
             )}
-            <a
-              href={surveyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1a73e8] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1557b0]"
-            >
-              Open in New Tab
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
           </div>
         </div>
         <div className="gsa-multicolor-line" />
