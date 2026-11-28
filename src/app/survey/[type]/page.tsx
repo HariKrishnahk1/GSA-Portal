@@ -29,7 +29,7 @@ export default async function EmbeddedSurveyPage({
   }
 
   const supabase = getSupabaseAdmin();
-  const [{ data: ambassador }, surveySettings] = await Promise.all([
+  const [{ data: ambassador }, surveySettings, { data: preCompletion }] = await Promise.all([
     supabase
       .from("ambassadors")
       .select("id, email, is_active")
@@ -37,14 +37,21 @@ export default async function EmbeddedSurveyPage({
       .eq("is_active", true)
       .maybeSingle(),
     getSurveySettings(),
+    supabase
+      .from("survey_completions")
+      .select("id")
+      .eq("ambassador_id", session.ambassadorId)
+      .eq("survey_type", "pre_survey")
+      .eq("status", "completed")
+      .maybeSingle(),
   ]);
 
   if (!ambassador) {
     redirect("/");
   }
 
-  // Enforce admin lock on Post Survey server-side
-  if (type === "post" && !surveySettings.post_survey.is_unlocked) {
+  // Post Survey requires both Admin window open AND this ambassador having completed Pre Survey
+  if (type === "post" && (!surveySettings.post_survey.is_unlocked || !preCompletion)) {
     redirect("/dashboard");
   }
 

@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { normalizeEmail, isValidEmail } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
+import { getPublicPortalMeta } from "@/lib/env";
 import type { SurveySettingRecord, SurveyType } from "@/types";
 
 export const DEFAULT_PRE_SURVEY_URL = "https://producttrialsurvey.geministudentambassador.com/";
@@ -42,7 +43,7 @@ export async function getSurveySettings(): Promise<Record<SurveyType, SurveySett
         {
           survey_type: "post_survey",
           survey_url: DEFAULT_POST_SURVEY_URL,
-          is_unlocked: false,
+          is_unlocked: true,
         },
         { onConflict: "survey_type" }
       )
@@ -54,6 +55,77 @@ export async function getSurveySettings(): Promise<Record<SurveyType, SurveySett
   return {
     pre_survey: pre,
     post_survey: post,
+  };
+}
+
+export async function getAmbassadorDashboardPayload(ambassadorId: string) {
+  const supabase = getSupabaseAdmin();
+  const [{ data: ambassador, error: ambErr }, surveySettings, { data: completions }, { data: certificate }] =
+    await Promise.all([
+      supabase
+        .from("ambassadors")
+        .select("id, email, full_name, mobile_number, college_name, department, is_active")
+        .eq("id", ambassadorId)
+        .eq("is_active", true)
+        .maybeSingle(),
+      getSurveySettings(),
+      supabase
+        .from("survey_completions")
+        .select("survey_type, status, submitted_at, response_id")
+        .eq("ambassador_id", ambassadorId),
+      supabase
+        .from("certificates")
+        .select("certificate_id, issued_at")
+        .eq("ambassador_id", ambassadorId)
+        .maybeSingle(),
+    ]);
+
+  if (ambErr || !ambassador) {
+    return null;
+  }
+
+  const preCompletion = (completions || []).find(
+    (c) => c.survey_type === "pre_survey" && c.status === "completed"
+  );
+  const postCompletion = (completions || []).find(
+    (c) => c.survey_type === "post_survey" && c.status === "completed"
+  );
+
+  const preDone = Boolean(preCompletion);
+  const postDone = Boolean(postCompletion);
+  const portalMeta = getPublicPortalMeta();
+
+  return {
+    ambassador: {
+      id: ambassador.id,
+      email: ambassador.email,
+      fullName: ambassador.full_name,
+      mobileNumber: ambassador.mobile_number || "",
+      collegeName: ambassador.college_name || "",
+      department: ambassador.department || "",
+      gid: portalMeta.ambassadorGid,
+      supportEmail: portalMeta.ambassadorSupportEmail,
+    },
+    surveys: {
+      preSurvey: {
+        url: surveySettings.pre_survey.survey_url,
+        isUnlocked: true,
+        status: (preDone ? "completed" : "pending") as "completed" | "pending",
+        submittedAt: preCompletion?.submitted_at || null,
+      },
+      postSurvey: {
+        url: surveySettings.post_survey.survey_url,
+        // Post Survey unlocks per ambassador only after Pre Survey is completed (and Admin hasn't globally locked it)
+        isUnlocked: preDone && Boolean(surveySettings.post_survey.is_unlocked),
+        status: (postDone ? "completed" : "pending") as "completed" | "pending",
+        submittedAt: postCompletion?.submitted_at || null,
+      },
+    },
+    certificate: {
+      isUnlocked: preDone && postDone,
+      certificateId: certificate?.certificate_id || null,
+      issuedAt: certificate?.issued_at || null,
+    },
   };
 }
 

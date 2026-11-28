@@ -47,11 +47,21 @@ export async function POST(request: Request) {
   const settings = await getSurveySettings();
   const targetSetting = settings[surveyType];
 
-  if (surveyType === "post_survey" && !targetSetting.is_unlocked) {
-    return NextResponse.json(
-      { error: "Post Survey is currently locked by the administrator." },
-      { status: 403 }
-    );
+  if (surveyType === "post_survey") {
+    if (!targetSetting.is_unlocked) {
+      return NextResponse.json(
+        { error: "Post Survey is currently locked by the administrator." },
+        { status: 403 }
+      );
+    }
+
+    const preCheck = await checkAmbassadorEligibility(session.ambassadorId);
+    if (!preCheck.preCompletedAt) {
+      return NextResponse.json(
+        { error: "Complete and submit the Pre Survey first to unlock the Post Survey." },
+        { status: 403 }
+      );
+    }
   }
 
   // Verify the reported iframe origin matches the configured survey URL origin (or Tally)

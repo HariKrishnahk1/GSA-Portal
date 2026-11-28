@@ -252,12 +252,46 @@ describe("API routes security and business logic", () => {
     );
     expect(lockedPost.status).toBe(403);
 
+    // Even if admin window is unlocked, post_survey is blocked until pre_survey is completed
+    mockGetSurveySettings.mockResolvedValue({
+      pre_survey: {
+        survey_url: "https://producttrialsurvey.geministudentambassador.com/",
+        is_unlocked: true,
+      },
+      post_survey: {
+        survey_url: "https://producttrialfeedback.geministudentambassador.com/",
+        is_unlocked: true,
+      },
+    });
+    mockCheckEligibility.mockResolvedValue({
+      eligible: false,
+      preCompletedAt: null,
+      postCompletedAt: null,
+    });
+
+    const preRequiredPost = await tallySubmitPost(
+      new Request("http://localhost:3000/api/ambassador/survey-submitted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          surveyType: "post_survey",
+          submissionId: "sub_999",
+          origin: "https://producttrialfeedback.geministudentambassador.com",
+        }),
+      })
+    );
+    expect(preRequiredPost.status).toBe(403);
+
     mockRecordWebhook.mockResolvedValue({
       recorded: true,
       duplicate: false,
       ambassadorId: "22222222-2222-2222-2222-222222222222",
     });
-    mockCheckEligibility.mockResolvedValue({ eligible: false });
+    mockCheckEligibility.mockResolvedValue({
+      eligible: false,
+      preCompletedAt: "2026-11-28T10:00:00.000Z",
+      postCompletedAt: null,
+    });
 
     const preOk = await tallySubmitPost(
       new Request("http://localhost:3000/api/ambassador/survey-submitted", {
@@ -274,6 +308,33 @@ describe("API routes security and business logic", () => {
     const preJson = (await preOk.json()) as { ok: boolean; recorded: boolean };
     expect(preJson.ok).toBe(true);
     expect(preJson.recorded).toBe(true);
+
+    // Once pre_survey is completed, post_survey submission succeeds and unlocks certificate
+    mockCheckEligibility
+      .mockResolvedValueOnce({
+        eligible: false,
+        preCompletedAt: "2026-11-28T10:00:00.000Z",
+        postCompletedAt: null,
+      })
+      .mockResolvedValueOnce({
+        eligible: true,
+        preCompletedAt: "2026-11-28T10:00:00.000Z",
+        postCompletedAt: "2026-11-28T11:00:00.000Z",
+      });
+
+    const postOk = await tallySubmitPost(
+      new Request("http://localhost:3000/api/ambassador/survey-submitted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          surveyType: "post_survey",
+          submissionId: "sub_456",
+          origin: "https://producttrialfeedback.geministudentambassador.com",
+        }),
+      })
+    );
+    expect(postOk.status).toBe(200);
+    expect((await postOk.json()).certificateUnlocked).toBe(true);
   });
 
   it("resets survey completions and certificates when admin changes a survey URL", async () => {

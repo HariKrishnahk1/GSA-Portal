@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public.survey_settings (
 INSERT INTO public.survey_settings (survey_type, survey_url, is_unlocked)
 VALUES
   ('pre_survey', 'https://producttrialsurvey.geministudentambassador.com/', TRUE),
-  ('post_survey', 'https://producttrialfeedback.geministudentambassador.com/', FALSE)
+  ('post_survey', 'https://producttrialfeedback.geministudentambassador.com/', TRUE)
 ON CONFLICT (survey_type) DO NOTHING;
 
 -- 3. Survey Completions (ONLY populated via verified Google Forms webhook)
