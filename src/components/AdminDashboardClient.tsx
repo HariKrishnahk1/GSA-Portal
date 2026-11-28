@@ -256,24 +256,72 @@ export function AdminDashboardClient({
   const handleSaveSurveyUrls = async (e: React.FormEvent) => {
     e.preventDefault();
     setBanner(null);
+
+    const nextPre = preUrlInput.trim();
+    const nextPost = postUrlInput.trim();
+    const preChanged = nextPre !== data.surveySettings.preSurvey.surveyUrl.trim();
+    const postChanged = nextPost !== data.surveySettings.postSurvey.surveyUrl.trim();
+
+    if (!preChanged && !postChanged) {
+      setBanner({ type: "success", text: "Survey URLs are already up to date." });
+      return;
+    }
+
+    const changedLabels = [
+      preChanged ? "Pre Survey" : null,
+      postChanged ? "Post Survey" : null,
+    ]
+      .filter(Boolean)
+      .join(" & ");
+
+    if (
+      !window.confirm(
+        `Updating the ${changedLabels} link will automatically reset all completion statuses for the changed survey to Pending and re-lock certificates until re-completed. Continue?`
+      )
+    ) {
+      return;
+    }
+
     setSavingSurvey(true);
     try {
-      const [r1, r2] = await Promise.all([
-        fetch("/api/admin/surveys", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ surveyType: "pre_survey", surveyUrl: preUrlInput }),
-        }),
-        fetch("/api/admin/surveys", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ surveyType: "post_survey", surveyUrl: postUrlInput }),
-        }),
-      ]);
-      if (!r1.ok || !r2.ok) {
-        setBanner({ type: "error", text: "Failed to update survey URLs. Check URL format." });
+      const requests: Array<Promise<Response>> = [];
+      if (preChanged) {
+        requests.push(
+          fetch("/api/admin/surveys", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ surveyType: "pre_survey", surveyUrl: nextPre }),
+          })
+        );
+      }
+      if (postChanged) {
+        requests.push(
+          fetch("/api/admin/surveys", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ surveyType: "post_survey", surveyUrl: nextPost }),
+          })
+        );
+      }
+
+      const responses = await Promise.all(requests);
+      const payloads = (await Promise.all(responses.map((r) => r.json().catch(() => ({}))))) as Array<{
+        error?: string;
+        resetCompletionsCount?: number;
+      }>;
+
+      if (responses.some((r) => !r.ok)) {
+        const firstErr = payloads.find((p) => p.error)?.error;
+        setBanner({
+          type: "error",
+          text: firstErr || "Failed to update survey URLs. Check URL format.",
+        });
       } else {
-        setBanner({ type: "success", text: "Survey URLs updated successfully." });
+        const totalReset = payloads.reduce((sum, p) => sum + (p.resetCompletionsCount || 0), 0);
+        setBanner({
+          type: "success",
+          text: `${changedLabels} URL updated. Reset ${totalReset} previous completion record(s) to Pending.`,
+        });
         await reloadOverview();
       }
     } finally {
@@ -891,6 +939,11 @@ export function AdminDashboardClient({
                       onChange={(e) => setPostUrlInput(e.target.value)}
                       className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#1a73e8] focus:outline-none"
                     />
+                  </div>
+                  <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+                    Changing a survey URL automatically resets all completion records for that
+                    survey back to <strong>Pending</strong> and re-locks certificates until
+                    ambassadors submit the updated form.
                   </div>
                   <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3">
                     <a

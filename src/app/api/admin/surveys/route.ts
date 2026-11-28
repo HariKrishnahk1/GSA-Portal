@@ -41,7 +41,9 @@ export async function PATCH(request: Request) {
         ? isUnlocked
         : existing.is_unlocked;
 
-  const nextUrl = surveyUrl ? surveyUrl.trim() : existing.survey_url;
+  const previousUrl = existing.survey_url.trim();
+  const nextUrl = surveyUrl ? surveyUrl.trim() : previousUrl;
+  const urlChanged = typeof surveyUrl === "string" && nextUrl !== previousUrl;
 
   const supabase = getSupabaseAdmin();
   const { data: updated, error } = await supabase
@@ -58,11 +60,59 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: `Update failed: ${error.message}` }, { status: 500 });
   }
 
-  await logAuditEvent(guard.session.email, "survey_settings_updated", {
-    surveyType,
-    isUnlocked: nextUnlocked,
-    surveyUrl: nextUrl,
-  });
+  let resetCompletionsCount = 0;
+  let resetCertificatesCount = 0;
 
-  return NextResponse.json({ ok: true, setting: updated });
+  // Whenever a survey link is changed, reset completions for that survey and re-lock certificates
+  if (urlChanged) {
+    const { data: deletedCompletions, error: compDelErr } = await supabase
+      .from("survey_completions")
+      .delete()
+      .eq("survey_type", surveyType)
+      .select("id");
+
+    if (compDelErr) {
+      return NextResponse.json(
+        { error: `Survey URL saved, but failed to reset completions: ${compDelErr.message}` },
+        { status: 500 }
+      );
+    }
+    resetCompletionsCount = (deletedCompletions || []).length;
+
+    const { data: deletedCerts, error: certDelErr } = await supabase
+      .from("certificates")
+      .delete()
+      .not("id", "is", null)
+      .select("id");
+
+    if (certDelErr) {
+      return NextResponse.json(
+        { error: `Survey completions reset, but failed to reset certificates: ${certDelErr.message}` },
+        { status: 500 }
+      );
+    }
+    resetCertificatesCount = (deletedCerts || []).length;
+
+    await logAuditEvent(guard.session.email, "survey_completions_reset_on_url_change", {
+      surveyType,
+      previousUrl,
+      newUrl: nextUrl,
+      resetCompletionsCount,
+      resetCertificatesCount,
+    });
+  } else {
+    await logAuditEvent(guard.session.email, "survey_settings_updated", {
+      surveyType,
+      isUnlocked: nextUnlocked,
+      surveyUrl: nextUrl,
+    });
+  }
+
+  return NextResponse.json({
+    ok: true,
+    setting: updated,
+    resetPerformed: urlChanged,
+    resetCompletionsCount,
+    resetCertificatesCount,
+  });
 }

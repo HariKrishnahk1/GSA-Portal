@@ -37,6 +37,7 @@ vi.mock("@/lib/certificates", () => ({
 import { POST as loginPost } from "@/app/api/auth/login/route";
 import { POST as webhookPost } from "@/app/api/webhooks/google-forms/route";
 import { POST as tallySubmitPost } from "@/app/api/ambassador/survey-submitted/route";
+import { PATCH as adminSurveysPatch } from "@/app/api/admin/surveys/route";
 import { createSessionToken } from "@/lib/auth";
 import { cookies } from "next/headers";
 
@@ -273,5 +274,100 @@ describe("API routes security and business logic", () => {
     const preJson = (await preOk.json()) as { ok: boolean; recorded: boolean };
     expect(preJson.ok).toBe(true);
     expect(preJson.recorded).toBe(true);
+  });
+
+  it("resets survey completions and certificates when admin changes a survey URL", async () => {
+    const adminToken = createSessionToken({
+      role: "admin",
+      email: "harikrishnadk2007@gmail.com",
+      fullName: "Administrator",
+    });
+
+    vi.mocked(cookies).mockResolvedValue({
+      get: () => ({ value: adminToken }),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+    mockGetSurveySettings.mockResolvedValue({
+      pre_survey: {
+        survey_url: "https://producttrialsurvey.geministudentambassador.com/",
+        is_unlocked: true,
+      },
+      post_survey: {
+        survey_url: "https://producttrialfeedback.geministudentambassador.com/",
+        is_unlocked: false,
+      },
+    });
+
+    const deleteCompletionsEq = vi.fn().mockReturnValue({
+      select: vi.fn().mockResolvedValue({ data: [{ id: "c1" }, { id: "c2" }], error: null }),
+    });
+    const deleteCertsNot = vi.fn().mockReturnValue({
+      select: vi.fn().mockResolvedValue({ data: [{ id: "cert1" }], error: null }),
+    });
+
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "survey_settings") {
+        return {
+          update: () => ({
+            eq: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: {
+                    survey_type: "pre_survey",
+                    survey_url: "https://example.com/new-pre-survey",
+                    is_unlocked: true,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "survey_completions") {
+        return { delete: () => ({ eq: deleteCompletionsEq }) };
+      }
+      if (table === "certificates") {
+        return { delete: () => ({ not: deleteCertsNot }) };
+      }
+      return {};
+    });
+
+    // 1. Same URL -> no reset
+    const unchanged = await adminSurveysPatch(
+      new Request("http://localhost:3000/api/admin/surveys", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          surveyType: "pre_survey",
+          surveyUrl: "https://producttrialsurvey.geministudentambassador.com/",
+        }),
+      })
+    );
+    expect(unchanged.status).toBe(200);
+    expect((await unchanged.json()).resetPerformed).toBe(false);
+    expect(deleteCompletionsEq).not.toHaveBeenCalled();
+
+    // 2. Changed URL -> resets survey_completions & certificates
+    const changed = await adminSurveysPatch(
+      new Request("http://localhost:3000/api/admin/surveys", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          surveyType: "pre_survey",
+          surveyUrl: "https://example.com/new-pre-survey",
+        }),
+      })
+    );
+    expect(changed.status).toBe(200);
+    const changedJson = (await changed.json()) as {
+      resetPerformed: boolean;
+      resetCompletionsCount: number;
+      resetCertificatesCount: number;
+    };
+    expect(changedJson.resetPerformed).toBe(true);
+    expect(changedJson.resetCompletionsCount).toBe(2);
+    expect(changedJson.resetCertificatesCount).toBe(1);
+    expect(deleteCompletionsEq).toHaveBeenCalledWith("survey_type", "pre_survey");
   });
 });
