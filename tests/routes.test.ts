@@ -1,0 +1,202 @@
+import crypto from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockSyncExcel, mockSupabase, mockRecordWebhook } = vi.hoisted(() => ({
+  mockSyncExcel: vi.fn(),
+  mockSupabase: {
+    from: vi.fn(),
+  },
+  mockRecordWebhook: vi.fn(),
+}));
+
+vi.mock("@/lib/excel", () => ({
+  ExcelSyncError: class ExcelSyncError extends Error {},
+  syncAmbassadorsFromExcel: mockSyncExcel,
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  getSupabaseAdmin: () => mockSupabase,
+}));
+
+vi.mock("@/lib/audit", () => ({
+  logAuditEvent: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/lib/surveys", () => ({
+  recordVerifiedSurveySubmission: mockRecordWebhook,
+}));
+
+import { POST as loginPost } from "@/app/api/auth/login/route";
+import { POST as webhookPost } from "@/app/api/webhooks/google-forms/route";
+
+function makeScryptHash(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+describe("API routes security and business logic", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.SESSION_SECRET = "0123456789abcdef0123456789abcdef";
+    process.env.ADMIN_EMAIL = "harikrishnadk2007@gmail.com";
+    process.env.ADMIN_PASSWORD_HASH = makeScryptHash("0221");
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+    process.env.GOOGLE_WEBHOOK_SECRET = "webhook-secret-xyz";
+    process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+  });
+
+  it("handles two-step admin login and rejects wrong admin password", async () => {
+    const step1 = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "harikrishnadk2007@gmail.com" }),
+      })
+    );
+    expect(step1.status).toBe(200);
+    const step1Json = (await step1.json()) as { requiresPassword?: boolean };
+    expect(step1Json.requiresPassword).toBe(true);
+
+    const badPass = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "harikrishnadk2007@gmail.com", password: "9999" }),
+      })
+    );
+    expect(badPass.status).toBe(401);
+    expect((await badPass.json()).error).toBe("Invalid admin password");
+
+    mockSupabase.from.mockReturnValue({
+      upsert: vi.fn().mockResolvedValue({ error: null }),
+    });
+
+    const goodPass = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "harikrishnadk2007@gmail.com", password: "0221" }),
+      })
+    );
+    expect(goodPass.status).toBe(200);
+    const goodJson = (await goodPass.json()) as { ok: boolean; role: string; redirectTo: string };
+    expect(goodJson.ok).toBe(true);
+    expect(goodJson.role).toBe("admin");
+    expect(goodJson.redirectTo).toBe("/admin");
+    expect(goodPass.headers.get("set-cookie")).toContain("gsa_session=");
+  });
+
+  it("rejects unregistered ambassador emails and logs in registered Excel ambassadors", async () => {
+    mockSyncExcel.mockResolvedValue({ status: "success", importedCount: 1 });
+
+    mockSupabase.from.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+          }),
+        }),
+      }),
+    });
+
+    const denied = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "stranger@example.com" }),
+      })
+    );
+    expect(denied.status).toBe(403);
+    expect((await denied.json()).error).toBe(
+      "Access Denied! Your email ID is not registered in the Google Student Ambassador database."
+    );
+
+    mockSupabase.from.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                id: "22222222-2222-2222-2222-222222222222",
+                email: "amb@college.edu",
+                full_name: "Priya",
+                college_name: "Anna University",
+                department: "CSE",
+                is_active: true,
+              },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    });
+
+    const allowed = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "  AMB@College.Edu " }),
+      })
+    );
+    expect(allowed.status).toBe(200);
+    const allowedJson = (await allowed.json()) as { role: string; redirectTo: string };
+    expect(allowedJson.role).toBe("ambassador");
+    expect(allowedJson.redirectTo).toBe("/dashboard");
+  });
+
+  it("blocks unrestricted login if Excel sync fails", async () => {
+    const { ExcelSyncError } = await import("@/lib/excel");
+    mockSyncExcel.mockRejectedValue(new ExcelSyncError("OneDrive auth required"));
+
+    const resp = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "user@college.edu" }),
+      })
+    );
+    expect(resp.status).toBe(503);
+  });
+
+  it("validates webhook secret and records verified Google Form submissions", async () => {
+    const unauthorized = await webhookPost(
+      new Request("http://localhost:3000/api/webhooks/google-forms", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-webhook-secret": "wrong-secret",
+        },
+        body: JSON.stringify({}),
+      })
+    );
+    expect(unauthorized.status).toBe(401);
+
+    mockRecordWebhook.mockResolvedValue({
+      recorded: true,
+      duplicate: false,
+      ambassadorId: "22222222-2222-2222-2222-222222222222",
+    });
+
+    const valid = await webhookPost(
+      new Request("http://localhost:3000/api/webhooks/google-forms", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-webhook-secret": "webhook-secret-xyz",
+        },
+        body: JSON.stringify({
+          email: "amb@college.edu",
+          surveyType: "pre_survey",
+          responseId: "gsheet_1_row_2",
+          submittedAt: "2026-11-28T08:00:00.000Z",
+        }),
+      })
+    );
+    expect(valid.status).toBe(200);
+    const json = (await valid.json()) as { ok: boolean; recorded: boolean };
+    expect(json.ok).toBe(true);
+    expect(json.recorded).toBe(true);
+  });
+});

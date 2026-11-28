@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+:root {
+  --gsa-blue: #1a73e8;
+  --gsa-blue-dark: #1557b0;
+  --gsa-red: #ea4335;
+  --gsa-yellow: #fbbc04;
+  --gsa-green: #34a853;
+  --gsa-ink: #202124;
+  --gsa-muted: #5f6368;
+}
+
+body {
+  color: var(--gsa-ink);
+  background:
+    radial-gradient(circle at 12% 38%, rgba(210, 227, 252, 0.45) 0%, transparent 45%),
+    radial-gradient(circle at 88% 42%, rgba(254, 243, 226, 0.55) 0%, transparent 48%),
+    #f8f9fa;
+  min-height: 100vh;
+}
+
+.gsa-multicolor-line {
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    #ea4335 0%,
+    #fbbc04 34%,
+    #34a853 68%,
+    #1a73e8 100%
+  );
+}
+
+.gsa-hero-gradient {
+  background: linear-gradient(180deg, #d7e6fd 0%, #eaf2fe 62%, #f5f9ff 100%);
+}
+
+.gsa-pill-gradient {
+  background: linear-gradient(90deg, #1a73e8 0%, #1e8e3e 100%);
+}
