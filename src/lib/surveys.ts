@@ -60,25 +60,35 @@ export async function getSurveySettings(): Promise<Record<SurveyType, SurveySett
 
 export async function getAmbassadorDashboardPayload(ambassadorId: string) {
   const supabase = getSupabaseAdmin();
-  const [{ data: ambassador, error: ambErr }, surveySettings, { data: completions }, { data: certificate }] =
-    await Promise.all([
-      supabase
-        .from("ambassadors")
-        .select("id, email, full_name, mobile_number, college_name, department, is_active")
-        .eq("id", ambassadorId)
-        .eq("is_active", true)
-        .maybeSingle(),
-      getSurveySettings(),
-      supabase
-        .from("survey_completions")
-        .select("survey_type, status, submitted_at, response_id")
-        .eq("ambassador_id", ambassadorId),
-      supabase
-        .from("certificates")
-        .select("certificate_id, issued_at")
-        .eq("ambassador_id", ambassadorId)
-        .maybeSingle(),
-    ]);
+  const [
+    { data: ambassador, error: ambErr },
+    surveySettings,
+    { data: completions },
+    { data: certificate },
+    submissionRes,
+  ] = await Promise.all([
+    supabase
+      .from("ambassadors")
+      .select("id, email, full_name, mobile_number, college_name, department, is_active")
+      .eq("id", ambassadorId)
+      .eq("is_active", true)
+      .maybeSingle(),
+    getSurveySettings(),
+    supabase
+      .from("survey_completions")
+      .select("survey_type, status, submitted_at, response_id")
+      .eq("ambassador_id", ambassadorId),
+    supabase
+      .from("certificates")
+      .select("certificate_id, issued_at")
+      .eq("ambassador_id", ambassadorId)
+      .maybeSingle(),
+    supabase
+      .from("ambassador_submissions")
+      .select("drive_link, gemini_chat_link, sheet_synced, sheet_sync_error, submitted_at")
+      .eq("ambassador_id", ambassadorId)
+      .maybeSingle(),
+  ]);
 
   if (ambErr || !ambassador) {
     return null;
@@ -90,8 +100,10 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
   const postCompletion = (completions || []).find(
     (c) => c.survey_type === "post_survey" && c.status === "completed"
   );
+  const submissionRow = submissionRes.error ? null : submissionRes.data;
 
   const preDone = Boolean(preCompletion);
+  const submissionDone = Boolean(submissionRow);
   const postDone = Boolean(postCompletion);
   const portalMeta = getPublicPortalMeta();
 
@@ -113,10 +125,20 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
         status: (preDone ? "completed" : "pending") as "completed" | "pending",
         submittedAt: preCompletion?.submitted_at || null,
       },
+      submission: {
+        isUnlocked: preDone,
+        status: (submissionDone ? "completed" : "pending") as "completed" | "pending",
+        driveLink: submissionRow?.drive_link || "",
+        geminiChatLink: submissionRow?.gemini_chat_link || "",
+        sheetSynced: Boolean(submissionRow?.sheet_synced),
+        sheetSyncError: submissionRow?.sheet_sync_error || null,
+        submittedAt: submissionRow?.submitted_at || null,
+      },
       postSurvey: {
         url: surveySettings.post_survey.survey_url,
-        // Post Survey unlocks per ambassador only after Pre Survey is completed (and Admin hasn't globally locked it)
-        isUnlocked: preDone && Boolean(surveySettings.post_survey.is_unlocked),
+        // Post Survey unlocks after BOTH Pre Survey and Drive/Gemini link submission are completed (or if already completed)
+        isUnlocked:
+          preDone && (submissionDone || postDone) && Boolean(surveySettings.post_survey.is_unlocked),
         status: (postDone ? "completed" : "pending") as "completed" | "pending",
         submittedAt: postCompletion?.submitted_at || null,
       },

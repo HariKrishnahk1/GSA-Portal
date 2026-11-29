@@ -297,17 +297,23 @@ function cellToString(value: ExcelJS.CellValue): string {
     return value.toISOString();
   }
   if (typeof value === "object") {
-    if ("text" in value && typeof value.text === "string") {
-      return value.text.trim();
-    }
-    if ("result" in value && value.result !== undefined && value.result !== null) {
-      return String(value.result).trim();
-    }
     if ("richText" in value && Array.isArray(value.richText)) {
       return value.richText.map((part) => part.text || "").join("").trim();
     }
+    if ("text" in value && value.text !== undefined && value.text !== null) {
+      const inner = cellToString(value.text as ExcelJS.CellValue);
+      if (inner) {
+        return inner.replace(/^mailto:/i, "").trim();
+      }
+    }
+    if ("result" in value && value.result !== undefined && value.result !== null) {
+      return cellToString(value.result as ExcelJS.CellValue);
+    }
     if ("hyperlink" in value && typeof value.hyperlink === "string") {
-      return (value.text || value.hyperlink).replace(/^mailto:/i, "").trim();
+      return value.hyperlink.replace(/^mailto:/i, "").trim();
+    }
+    if ("error" in value) {
+      return "";
     }
   }
   return String(value).trim();

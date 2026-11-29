@@ -4,15 +4,20 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   Award,
   Building2,
   CheckCircle2,
   Clock,
   Download,
   ExternalLink,
+  FolderUp,
   GraduationCap,
+  Link2,
+  Loader2,
   Lock,
   Mail,
+  MessageSquare,
   RefreshCw,
   ShieldCheck,
   Unlock,
@@ -36,6 +41,15 @@ export interface AmbassadorDashboardData {
       url: string;
       isUnlocked: boolean;
       status: "pending" | "completed";
+      submittedAt: string | null;
+    };
+    submission: {
+      isUnlocked: boolean;
+      status: "pending" | "completed";
+      driveLink: string;
+      geminiChatLink: string;
+      sheetSynced: boolean;
+      sheetSyncError: string | null;
       submittedAt: string | null;
     };
     postSurvey: {
@@ -76,6 +90,17 @@ export function AmbassadorDashboardClient({
   const [downloadingCert, setDownloadingCert] = useState(false);
   const [certError, setCertError] = useState<string | null>(null);
 
+  // Step 2 (Drive Link & Gemini Chat) form state
+  const [driveLinkInput, setDriveLinkInput] = useState(
+    initialData.surveys.submission.driveLink || ""
+  );
+  const [geminiChatInput, setGeminiChatInput] = useState(
+    initialData.surveys.submission.geminiChatLink || ""
+  );
+  const [savingSubmission, setSavingSubmission] = useState(false);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [submissionMessage, setSubmissionMessage] = useState<string | null>(null);
+
   const refreshDashboard = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -87,13 +112,18 @@ export function AmbassadorDashboardClient({
       if (res.ok) {
         const json = (await res.json()) as AmbassadorDashboardData;
         setData(json);
+        if (json.surveys.submission.driveLink) {
+          setDriveLinkInput((prev) => prev || json.surveys.submission.driveLink);
+        }
+        if (json.surveys.submission.geminiChatLink) {
+          setGeminiChatInput((prev) => prev || json.surveys.submission.geminiChatLink);
+        }
       }
     } finally {
       setRefreshing(false);
     }
   }, [router]);
 
-  // Refresh status automatically when returning from external Google Form tab
   useEffect(() => {
     const onFocus = () => {
       void refreshDashboard();
@@ -107,6 +137,52 @@ export function AmbassadorDashboardClient({
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();
+  };
+
+  const handleSubmitProjectLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmissionError(null);
+    setSubmissionMessage(null);
+    setSavingSubmission(true);
+
+    try {
+      const res = await fetch("/api/ambassador/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driveLink: driveLinkInput.trim(),
+          geminiChatLink: geminiChatInput.trim(),
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        submission?: {
+          sheetSynced?: boolean;
+          sheetSyncError?: string | null;
+        };
+      };
+
+      if (!res.ok || !json.ok) {
+        setSubmissionError(json.error || "Failed to save links. Check the URL formats.");
+        return;
+      }
+
+      if (json.submission?.sheetSynced) {
+        setSubmissionMessage(
+          "Links saved and updated in the Google Sheet! Post Survey is now unlocked."
+        );
+      } else {
+        setSubmissionMessage(
+          "Links saved in portal and Post Survey is unlocked. (Google Sheet sync pending admin configuration.)"
+        );
+      }
+      await refreshDashboard();
+    } catch {
+      setSubmissionError("Network error while saving your links.");
+    } finally {
+      setSavingSubmission(false);
+    }
   };
 
   const handleDownloadCertificate = async () => {
@@ -137,8 +213,9 @@ export function AmbassadorDashboardClient({
   };
 
   const { ambassador, surveys, certificate } = data;
-  const completedSurveysCount =
+  const completedStepsCount =
     (surveys.preSurvey.status === "completed" ? 1 : 0) +
+    (surveys.submission.status === "completed" ? 1 : 0) +
     (surveys.postSurvey.status === "completed" ? 1 : 0);
 
   return (
@@ -195,10 +272,10 @@ export function AmbassadorDashboardClient({
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]">
-                  Survey Progress
+                  Task Progress
                 </div>
                 <div className="text-base font-bold text-[#1a73e8]">
-                  {completedSurveysCount} / 2 Completed
+                  {completedStepsCount} / 3 Completed
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5">
@@ -218,8 +295,7 @@ export function AmbassadorDashboardClient({
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <p className="text-xs text-[#5f6368]">
-              Survey completion is verified automatically once your Google Form response is
-              submitted.
+              Complete Steps 1, 2, and 3 in order to automatically unlock your official certificate.
             </p>
             <button
               type="button"
@@ -233,9 +309,9 @@ export function AmbassadorDashboardClient({
           </div>
         </section>
 
-        {/* Three Main Cards */}
-        <section className="mt-8 grid gap-6 md:grid-cols-3">
-          {/* CARD 1 - PRE SURVEY */}
+        {/* Four Sequential Cards (2x2 Grid) */}
+        <section className="mt-8 grid gap-6 md:grid-cols-2">
+          {/* STEP 1 - PRE SURVEY */}
           <article className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_6px_24px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(26,115,232,0.1)]">
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -270,10 +346,10 @@ export function AmbassadorDashboardClient({
               )}
             </div>
 
-            <div className="mt-6 flex gap-2">
+            <div className="mt-6">
               <Link
                 href="/survey/pre"
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1a73e8] px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1557b0]"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a73e8] px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1557b0]"
               >
                 {surveys.preSurvey.status === "completed" ? "Open Pre Survey" : "Start Pre Survey"}
                 <ExternalLink className="h-4 w-4" />
@@ -281,12 +357,161 @@ export function AmbassadorDashboardClient({
             </div>
           </article>
 
-          {/* CARD 2 - POST SURVEY */}
+          {/* STEP 2 - DRIVE IMAGE & GEMINI CHAT SUBMISSION */}
           <article className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_6px_24px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(26,115,232,0.1)]">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1a73e8]">
                   Step 2
+                </span>
+                {!surveys.submission.isUnlocked ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-[#5f6368] border border-slate-200">
+                    <Lock className="h-3.5 w-3.5" />
+                    Locked
+                  </span>
+                ) : surveys.submission.status === "completed" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#1e8e3e] border border-emerald-200">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Submitted
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 border border-amber-200">
+                    <Clock className="h-3.5 w-3.5" />
+                    Pending
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 flex items-center gap-2">
+                <FolderUp
+                  className={`h-5 w-5 ${
+                    surveys.submission.isUnlocked ? "text-[#1a73e8]" : "text-slate-400"
+                  }`}
+                />
+                <h3 className="text-xl font-bold text-[#202124]">
+                  Drive Image &amp; Gemini Chat Links
+                </h3>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-[#5f6368]">
+                Paste your Google Drive image URL and the Gemini chat share link used for your
+                project.
+              </p>
+
+              {!surveys.submission.isUnlocked ? (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-[#5f6368]">
+                  Complete and submit the <strong>Pre Survey (Step 1)</strong> first to unlock this
+                  upload section.
+                </div>
+              ) : (
+                <form onSubmit={handleSubmitProjectLinks} className="mt-4 space-y-3">
+                  <div>
+                    <label
+                      htmlFor="drive-link"
+                      className="block text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]"
+                    >
+                      Google Drive Image URL
+                    </label>
+                    <div className="relative mt-1">
+                      <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
+                      <input
+                        id="drive-link"
+                        type="url"
+                        required
+                        value={driveLinkInput}
+                        onChange={(e) => setDriveLinkInput(e.target.value)}
+                        placeholder="https://drive.google.com/file/d/..."
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="gemini-chat-link"
+                      className="block text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]"
+                    >
+                      Gemini Chat Link
+                    </label>
+                    <div className="relative mt-1">
+                      <MessageSquare className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
+                      <input
+                        id="gemini-chat-link"
+                        type="url"
+                        required
+                        value={geminiChatInput}
+                        onChange={(e) => setGeminiChatInput(e.target.value)}
+                        placeholder="https://gemini.google.com/share/..."
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+
+                  {submissionError && (
+                    <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#b3261e]">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{submissionError}</span>
+                    </div>
+                  )}
+
+                  {submissionMessage && (
+                    <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#34a853]" />
+                      <span>{submissionMessage}</span>
+                    </div>
+                  )}
+
+                  {surveys.submission.status === "completed" && surveys.submission.submittedAt && (
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[11px] text-emerald-900">
+                      <strong>Saved:</strong> {formatDateTime(surveys.submission.submittedAt)}
+                      {" • "}
+                      {surveys.submission.sheetSynced ? (
+                        <span className="font-semibold text-[#1e8e3e]">Synced to Google Sheet</span>
+                      ) : (
+                        <span className="text-amber-700">Saved in portal</span>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={savingSubmission}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a73e8] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1557b0] disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingSubmission ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Saving &amp; Syncing...
+                      </>
+                    ) : surveys.submission.status === "completed" ? (
+                      "Update Links"
+                    ) : (
+                      "Save & Unlock Post Survey"
+                    )}
+                  </button>
+                </form>
+              )}
+            </div>
+
+            {!surveys.submission.isUnlocked && (
+              <div className="mt-6">
+                <button
+                  type="button"
+                  disabled
+                  className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-400"
+                >
+                  <Lock className="h-4 w-4" />
+                  Complete Pre Survey First
+                </button>
+              </div>
+            )}
+          </article>
+
+          {/* STEP 3 - POST SURVEY */}
+          <article className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_6px_24px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(26,115,232,0.1)]">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1a73e8]">
+                  Step 3
                 </span>
                 {!surveys.postSurvey.isUnlocked ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-[#5f6368] border border-slate-200">
@@ -314,8 +539,10 @@ export function AmbassadorDashboardClient({
               {!surveys.postSurvey.isUnlocked && (
                 <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-[#5f6368]">
                   {surveys.preSurvey.status !== "completed"
-                    ? "Complete and submit the Pre Survey first to unlock the Post Survey."
-                    : "Locked by administrator. This survey will open once the feedback window is unlocked."}
+                    ? "Complete and submit the Pre Survey (Step 1) first."
+                    : surveys.submission.status !== "completed"
+                      ? "Submit your Drive Image Link and Gemini Chat Link in Step 2 to unlock the Post Survey."
+                      : "Locked by administrator. This survey will open once the feedback window is unlocked."}
                 </div>
               )}
 
@@ -349,18 +576,20 @@ export function AmbassadorDashboardClient({
                   <Lock className="h-4 w-4" />
                   {surveys.preSurvey.status !== "completed"
                     ? "Complete Pre Survey First"
-                    : "Locked by Admin"}
+                    : surveys.submission.status !== "completed"
+                      ? "Submit Drive & Gemini Links First"
+                      : "Locked by Admin"}
                 </button>
               )}
             </div>
           </article>
 
-          {/* CARD 3 - CERTIFICATE */}
+          {/* STEP 4 - CERTIFICATE */}
           <article className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_6px_24px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(52,168,83,0.12)]">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1e8e3e]">
-                  Step 3
+                  Step 4
                 </span>
                 {certificate.isUnlocked ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#1e8e3e] border border-emerald-200">
@@ -389,8 +618,9 @@ export function AmbassadorDashboardClient({
 
               {!certificate.isUnlocked ? (
                 <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-[#5f6368]">
-                  Automatically unlocks once both <strong>Pre Survey</strong> and{" "}
-                  <strong>Post Survey</strong> submissions are verified.
+                  Automatically unlocks once <strong>Pre Survey</strong>,{" "}
+                  <strong>Drive &amp; Gemini Links</strong>, and <strong>Post Survey</strong> are
+                  all completed.
                 </div>
               ) : (
                 <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
@@ -428,7 +658,7 @@ export function AmbassadorDashboardClient({
                   className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-400"
                 >
                   <Lock className="h-4 w-4" />
-                  Complete Both Surveys to Unlock
+                  Complete Steps 1–3 to Unlock
                 </button>
               )}
             </div>

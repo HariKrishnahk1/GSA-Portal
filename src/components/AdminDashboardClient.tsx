@@ -39,6 +39,10 @@ interface AdminAmbassadorRow {
   preSurveyStatus: "completed" | "pending";
   preSubmittedAt: string | null;
   preResponseId: string | null;
+  driveLink: string | null;
+  geminiChatLink: string | null;
+  sheetSynced: boolean;
+  sheetSyncError: string | null;
   postSurveyStatus: "completed" | "pending";
   postSubmittedAt: string | null;
   postResponseId: string | null;
@@ -69,6 +73,12 @@ export interface AdminOverviewPayload {
   surveySettings: {
     preSurvey: { surveyUrl: string; isUnlocked: boolean; updatedAt: string };
     postSurvey: { surveyUrl: string; isUnlocked: boolean; updatedAt: string };
+  };
+  submissionsSheet: {
+    sheetId: string;
+    writeConfigured: boolean;
+    totalSubmissions: number;
+    pendingSheetSync: number;
   };
   certificateConfig: CertificateConfig;
   auditLogs: AuditLogRecord[];
@@ -615,13 +625,45 @@ export function AdminDashboardClient({
                     ambassadors
                   </p>
                 </div>
-                <a
-                  href="/api/admin/export?type=ambassadors"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a73e8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1557b0]"
-                >
-                  <Download className="h-4 w-4" />
-                  Export to Excel
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  {data.submissionsSheet.pendingSheetSync > 0 && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setBanner(null);
+                        const res = await fetch("/api/admin/submissions/sync", { method: "POST" });
+                        const json = (await res.json()) as {
+                          syncedCount?: number;
+                          failedCount?: number;
+                          error?: string;
+                        };
+                        if (!res.ok) {
+                          setBanner({
+                            type: "error",
+                            text: json.error || "Google Sheet sync failed.",
+                          });
+                        } else {
+                          setBanner({
+                            type: "success",
+                            text: `Synced ${json.syncedCount || 0} link submission(s) to Google Sheet.`,
+                          });
+                          await reloadOverview();
+                        }
+                      }}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#1e8e3e] hover:bg-emerald-100 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Sync Pending Links to Sheet ({data.submissionsSheet.pendingSheetSync})
+                    </button>
+                  )}
+                  <a
+                    href="/api/admin/export?type=ambassadors"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a73e8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1557b0]"
+                  >
+                    <Download className="h-4 w-4" />
+                    Export to Excel
+                  </a>
+                </div>
               </div>
 
               <div className="grid gap-3 md:grid-cols-4">
@@ -682,6 +724,8 @@ export function AdminDashboardClient({
                       <th className="py-3 pr-4 font-semibold">College</th>
                       <th className="py-3 pr-4 font-semibold">Department</th>
                       <th className="py-3 pr-4 font-semibold">Pre Survey</th>
+                      <th className="py-3 pr-4 font-semibold">Drive Link</th>
+                      <th className="py-3 pr-4 font-semibold">Gemini Chat</th>
                       <th className="py-3 pr-4 font-semibold">Post Survey</th>
                       <th className="py-3 font-semibold">Certificate</th>
                     </tr>
@@ -689,7 +733,7 @@ export function AdminDashboardClient({
                   <tbody className="divide-y divide-slate-100">
                     {filteredAmbassadors.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-8 text-center text-[#5f6368]">
+                        <td colSpan={10} className="py-8 text-center text-[#5f6368]">
                           No ambassadors match your current filters.
                         </td>
                       </tr>
@@ -712,6 +756,34 @@ export function AdminDashboardClient({
                                 <Clock className="h-3 w-3" />
                                 Pending
                               </span>
+                            )}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {amb.driveLink ? (
+                              <a
+                                href={amb.driveLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[#1a73e8] hover:underline"
+                              >
+                                View Drive
+                              </a>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {amb.geminiChatLink ? (
+                              <a
+                                href={amb.geminiChatLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[#1a73e8] hover:underline"
+                              >
+                                View Chat
+                              </a>
+                            ) : (
+                              <span className="text-slate-400">—</span>
                             )}
                           </td>
                           <td className="py-3 pr-4">

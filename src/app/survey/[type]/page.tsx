@@ -29,29 +29,37 @@ export default async function EmbeddedSurveyPage({
   }
 
   const supabase = getSupabaseAdmin();
-  const [{ data: ambassador }, surveySettings, { data: preCompletion }] = await Promise.all([
-    supabase
-      .from("ambassadors")
-      .select("id, email, is_active")
-      .eq("id", session.ambassadorId)
-      .eq("is_active", true)
-      .maybeSingle(),
-    getSurveySettings(),
-    supabase
-      .from("survey_completions")
-      .select("id")
-      .eq("ambassador_id", session.ambassadorId)
-      .eq("survey_type", "pre_survey")
-      .eq("status", "completed")
-      .maybeSingle(),
-  ]);
+  const [{ data: ambassador }, surveySettings, { data: preCompletion }, submissionRes] =
+    await Promise.all([
+      supabase
+        .from("ambassadors")
+        .select("id, email, is_active")
+        .eq("id", session.ambassadorId)
+        .eq("is_active", true)
+        .maybeSingle(),
+      getSurveySettings(),
+      supabase
+        .from("survey_completions")
+        .select("id")
+        .eq("ambassador_id", session.ambassadorId)
+        .eq("survey_type", "pre_survey")
+        .eq("status", "completed")
+        .maybeSingle(),
+      supabase
+        .from("ambassador_submissions")
+        .select("id")
+        .eq("ambassador_id", session.ambassadorId)
+        .maybeSingle(),
+    ]);
 
   if (!ambassador) {
     redirect("/");
   }
 
-  // Post Survey requires both Admin window open AND this ambassador having completed Pre Survey
-  if (type === "post" && (!surveySettings.post_survey.is_unlocked || !preCompletion)) {
+  const hasSubmission = !submissionRes.error && Boolean(submissionRes.data);
+
+  // Post Survey requires Admin window open, Pre Survey completed, AND Drive/Gemini links submitted
+  if (type === "post" && (!surveySettings.post_survey.is_unlocked || !preCompletion || !hasSubmission)) {
     redirect("/dashboard");
   }
 

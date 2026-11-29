@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession, verifyCsrfOrigin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { getSurveySettings, recordVerifiedSurveySubmission } from "@/lib/surveys";
 import { checkAmbassadorEligibility } from "@/lib/certificates";
 import { logAuditEvent } from "@/lib/audit";
@@ -59,6 +60,23 @@ export async function POST(request: Request) {
     if (!preCheck.preCompletedAt) {
       return NextResponse.json(
         { error: "Complete and submit the Pre Survey first to unlock the Post Survey." },
+        { status: 403 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data: submissionRow, error: subErr } = await supabase
+      .from("ambassador_submissions")
+      .select("id")
+      .eq("ambassador_id", session.ambassadorId)
+      .maybeSingle();
+
+    if (!subErr && !submissionRow) {
+      return NextResponse.json(
+        {
+          error:
+            "Submit your Google Drive Image Link and Gemini Chat Link first to unlock the Post Survey.",
+        },
         { status: 403 }
       );
     }

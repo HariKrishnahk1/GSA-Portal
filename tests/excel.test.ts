@@ -47,4 +47,22 @@ describe("Excel parser", () => {
       ExcelSyncError
     );
   });
+
+  it("handles nested hyperlink + richText email cells exported by Google Sheets", async () => {
+    const wb = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet("Sheet1");
+    sheet.addRow(["Name", "Mail Id", "mobile No", "Drive Link", "Gemini Chat"]);
+    const row = sheet.addRow(["Akil S", "", "9842651523", "", ""]);
+    row.getCell(2).value = {
+      text: { richText: [{ text: "akilrmhss@gmail.com" }] } as unknown as string,
+      hyperlink: "mailto:akilrmhss@gmail.com",
+    };
+
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    const result = await parseExcelBuffer(buf);
+    expect(result.ambassadors).toHaveLength(1);
+    expect(result.ambassadors[0].email).toBe("akilrmhss@gmail.com");
+    expect(result.ambassadors[0].fullName).toBe("Akil S");
+    expect(result.ambassadors[0].mobileNumber).toBe("9842651523");
+  });
 });

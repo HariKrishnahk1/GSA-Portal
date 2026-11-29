@@ -1,16 +1,23 @@
 import crypto from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockSyncExcel, mockSupabase, mockRecordWebhook, mockGetSurveySettings, mockCheckEligibility } =
-  vi.hoisted(() => ({
-    mockSyncExcel: vi.fn(),
-    mockSupabase: {
-      from: vi.fn(),
-    },
-    mockRecordWebhook: vi.fn(),
-    mockGetSurveySettings: vi.fn(),
-    mockCheckEligibility: vi.fn(),
-  }));
+const {
+  mockSyncExcel,
+  mockSupabase,
+  mockRecordWebhook,
+  mockGetSurveySettings,
+  mockCheckEligibility,
+  mockSyncToSheet,
+} = vi.hoisted(() => ({
+  mockSyncExcel: vi.fn(),
+  mockSupabase: {
+    from: vi.fn(),
+  },
+  mockRecordWebhook: vi.fn(),
+  mockGetSurveySettings: vi.fn(),
+  mockCheckEligibility: vi.fn(),
+  mockSyncToSheet: vi.fn(),
+}));
 
 vi.mock("@/lib/excel", () => ({
   ExcelSyncError: class ExcelSyncError extends Error {},
@@ -34,9 +41,18 @@ vi.mock("@/lib/certificates", () => ({
   checkAmbassadorEligibility: mockCheckEligibility,
 }));
 
+vi.mock("@/lib/google-sheet-writer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/google-sheet-writer")>();
+  return {
+    ...actual,
+    syncSubmissionToGoogleSheet: mockSyncToSheet,
+  };
+});
+
 import { POST as loginPost } from "@/app/api/auth/login/route";
 import { POST as webhookPost } from "@/app/api/webhooks/google-forms/route";
 import { POST as tallySubmitPost } from "@/app/api/ambassador/survey-submitted/route";
+import { POST as submissionsPost } from "@/app/api/ambassador/submissions/route";
 import { PATCH as adminSurveysPatch } from "@/app/api/admin/surveys/route";
 import { createSessionToken } from "@/lib/auth";
 import { cookies } from "next/headers";
@@ -310,6 +326,19 @@ describe("API routes security and business logic", () => {
     expect(preJson.recorded).toBe(true);
 
     // Once pre_survey is completed, post_survey submission succeeds and unlocks certificate
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "ambassador_submissions") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sub1" }, error: null }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
     mockCheckEligibility
       .mockResolvedValueOnce({
         eligible: false,
@@ -430,5 +459,120 @@ describe("API routes security and business logic", () => {
     expect(changedJson.resetCompletionsCount).toBe(2);
     expect(changedJson.resetCertificatesCount).toBe(1);
     expect(deleteCompletionsEq).toHaveBeenCalledWith("survey_type", "pre_survey");
+  });
+
+  it("validates Google Drive & Gemini URLs, enforces Pre Survey gating, and syncs ambassador submission", async () => {
+    const token = createSessionToken({
+      role: "ambassador",
+      email: "akilrmhss@gmail.com",
+      ambassadorId: "33333333-3333-3333-3333-333333333333",
+      fullName: "Akil S",
+    });
+
+    vi.mocked(cookies).mockResolvedValue({
+      get: () => ({ value: token }),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+    const badDrive = await submissionsPost(
+      new Request("http://localhost:3000/api/ambassador/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          driveLink: "https://example.com/not-drive.png",
+          geminiChatLink: "https://gemini.google.com/share/abc123",
+        }),
+      })
+    );
+    expect(badDrive.status).toBe(400);
+
+    mockCheckEligibility.mockResolvedValue({
+      eligible: false,
+      preCompletedAt: null,
+      postCompletedAt: null,
+    });
+
+    const preMissing = await submissionsPost(
+      new Request("http://localhost:3000/api/ambassador/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          driveLink: "https://drive.google.com/file/d/12345/view",
+          geminiChatLink: "https://gemini.google.com/share/abc123",
+        }),
+      })
+    );
+    expect(preMissing.status).toBe(403);
+
+    mockCheckEligibility.mockResolvedValue({
+      eligible: false,
+      preCompletedAt: "2026-11-29T07:00:00.000Z",
+      postCompletedAt: null,
+    });
+    mockSyncToSheet.mockResolvedValue({ synced: true, updatedRow: 2 });
+
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "ambassadors") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: "33333333-3333-3333-3333-333333333333",
+                    email: "akilrmhss@gmail.com",
+                    full_name: "Akil S",
+                    is_active: true,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "ambassador_submissions") {
+        return {
+          upsert: () => ({
+            select: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: {
+                  drive_link: "https://drive.google.com/file/d/12345/view",
+                  gemini_chat_link: "https://gemini.google.com/share/abc123",
+                  sheet_synced: true,
+                  sheet_sync_error: null,
+                  submitted_at: "2026-11-29T08:00:00.000Z",
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    const ok = await submissionsPost(
+      new Request("http://localhost:3000/api/ambassador/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          driveLink: "https://drive.google.com/file/d/12345/view",
+          geminiChatLink: "https://gemini.google.com/share/abc123",
+        }),
+      })
+    );
+    expect(ok.status).toBe(200);
+    const okJson = (await ok.json()) as {
+      ok: boolean;
+      submission: { sheetSynced: boolean };
+    };
+    expect(okJson.ok).toBe(true);
+    expect(okJson.submission.sheetSynced).toBe(true);
+    expect(mockSyncToSheet).toHaveBeenCalledWith({
+      email: "akilrmhss@gmail.com",
+      fullName: "Akil S",
+      driveLink: "https://drive.google.com/file/d/12345/view",
+      geminiChatLink: "https://gemini.google.com/share/abc123",
+    });
   });
 });

@@ -14,15 +14,17 @@ export async function GET(request: Request) {
   const type = searchParams.get("type") === "attendance" ? "attendance" : "ambassadors";
 
   const supabase = getSupabaseAdmin();
-  const [{ data: ambassadors }, { data: completions }, { data: certificates }] = await Promise.all([
-    supabase
-      .from("ambassadors")
-      .select("*")
-      .eq("is_active", true)
-      .order("full_name", { ascending: true }),
-    supabase.from("survey_completions").select("*"),
-    supabase.from("certificates").select("*"),
-  ]);
+  const [{ data: ambassadors }, { data: completions }, { data: certificates }, submissionsRes] =
+    await Promise.all([
+      supabase
+        .from("ambassadors")
+        .select("*")
+        .eq("is_active", true)
+        .order("full_name", { ascending: true }),
+      supabase.from("survey_completions").select("*"),
+      supabase.from("certificates").select("*"),
+      supabase.from("ambassador_submissions").select("*"),
+    ]);
 
   const compMap = new Map<
     string,
@@ -44,6 +46,16 @@ export async function GET(request: Request) {
       entry.postResp = c.response_id;
     }
     compMap.set(c.ambassador_id, entry);
+  }
+
+  const subMap = new Map<string, { driveLink: string; geminiChatLink: string }>();
+  if (!submissionsRes.error) {
+    for (const s of submissionsRes.data || []) {
+      subMap.set(s.ambassador_id, {
+        driveLink: s.drive_link || "",
+        geminiChatLink: s.gemini_chat_link || "",
+      });
+    }
   }
 
   const certMap = new Map<string, { id: string; issuedAt: string }>();
@@ -70,6 +82,8 @@ export async function GET(request: Request) {
       { header: "Pre Survey Status", key: "preStatus", width: 18 },
       { header: "Pre Survey Submitted At", key: "preAt", width: 24 },
       { header: "Pre Response ID", key: "preResp", width: 28 },
+      { header: "Drive Link", key: "driveLink", width: 42 },
+      { header: "Gemini Chat", key: "geminiChat", width: 42 },
       { header: "Post Survey Status", key: "postStatus", width: 18 },
       { header: "Post Survey Submitted At", key: "postAt", width: 24 },
       { header: "Post Response ID", key: "postResp", width: 28 },
@@ -84,6 +98,8 @@ export async function GET(request: Request) {
       { header: "College Name", key: "college", width: 28 },
       { header: "Department", key: "department", width: 20 },
       { header: "Pre Survey Status", key: "preStatus", width: 18 },
+      { header: "Drive Link", key: "driveLink", width: 42 },
+      { header: "Gemini Chat", key: "geminiChat", width: 42 },
       { header: "Post Survey Status", key: "postStatus", width: 18 },
       { header: "Certificate Status", key: "certStatus", width: 20 },
       { header: "Certificate ID", key: "certId", width: 22 },
@@ -94,6 +110,7 @@ export async function GET(request: Request) {
 
   for (const amb of ambassadors || []) {
     const comp = compMap.get(amb.id);
+    const sub = subMap.get(amb.id);
     const cert = certMap.get(amb.id);
     const preDone = Boolean(comp?.preAt);
     const postDone = Boolean(comp?.postAt);
@@ -108,6 +125,8 @@ export async function GET(request: Request) {
       preStatus: preDone ? "Completed" : "Pending",
       preAt: comp?.preAt || "",
       preResp: comp?.preResp || "",
+      driveLink: sub?.driveLink || "",
+      geminiChat: sub?.geminiChatLink || "",
       postStatus: postDone ? "Completed" : "Pending",
       postAt: comp?.postAt || "",
       postResp: comp?.postResp || "",
