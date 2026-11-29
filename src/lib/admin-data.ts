@@ -6,6 +6,7 @@ import {
   DEFAULT_SUBMISSIONS_SHEET_ID,
   isGoogleSheetWriteConfigured,
 } from "@/lib/google-sheet-writer";
+import { getAllSubmissions } from "@/lib/submissions-store";
 
 export async function getAdminOverviewData() {
   const supabase = getSupabaseAdmin();
@@ -15,7 +16,7 @@ export async function getAdminOverviewData() {
     { data: completions, error: compErr },
     { data: certificates, error: certErr },
     { data: auditLogs },
-    submissionsRes,
+    submissionRows,
     surveySettings,
     excelSyncStats,
     excelUrl,
@@ -29,7 +30,7 @@ export async function getAdminOverviewData() {
     supabase.from("survey_completions").select("*"),
     supabase.from("certificates").select("*").order("issued_at", { ascending: false }),
     supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(25),
-    supabase.from("ambassador_submissions").select("*"),
+    getAllSubmissions(),
     getSurveySettings(),
     getLastExcelSyncStats(),
     getConfiguredExcelUrl(),
@@ -80,16 +81,14 @@ export async function getAdminOverviewData() {
       submittedAt: string;
     }
   >();
-  if (!submissionsRes.error) {
-    for (const s of submissionsRes.data || []) {
-      submissionByAmb.set(s.ambassador_id, {
-        driveLink: s.drive_link,
-        geminiChatLink: s.gemini_chat_link,
-        sheetSynced: Boolean(s.sheet_synced),
-        sheetSyncError: s.sheet_sync_error || null,
-        submittedAt: s.submitted_at,
-      });
-    }
+  for (const s of submissionRows) {
+    submissionByAmb.set(s.ambassador_id, {
+      driveLink: s.drive_link,
+      geminiChatLink: s.gemini_chat_link,
+      sheetSynced: Boolean(s.sheet_synced),
+      sheetSyncError: s.sheet_sync_error || null,
+      submittedAt: s.submitted_at,
+    });
   }
 
   const certByAmb = new Map<string, { certificateId: string; issuedAt: string }>();

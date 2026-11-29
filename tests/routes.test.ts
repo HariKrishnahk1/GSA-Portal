@@ -527,7 +527,7 @@ describe("API routes security and business logic", () => {
               single: vi.fn().mockResolvedValue({
                 data: {
                   drive_link: "https://drive.google.com/file/d/12345/view",
-                  gemini_chat_link: "https://gemini.google.com/share/abc123",
+                  gemini_chat_link: "https://share.gemini.google/xEqH13njPWhH",
                   sheet_synced: true,
                   sheet_sync_error: null,
                   submitted_at: "2026-11-29T08:00:00.000Z",
@@ -547,7 +547,7 @@ describe("API routes security and business logic", () => {
         headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
         body: JSON.stringify({
           driveLink: "https://drive.google.com/file/d/12345/view",
-          geminiChatLink: "https://gemini.google.com/share/abc123",
+          geminiChatLink: "https://share.gemini.google/xEqH13njPWhH",
         }),
       })
     );
@@ -562,7 +562,7 @@ describe("API routes security and business logic", () => {
       email: "akilrmhss@gmail.com",
       fullName: "Akil S",
       driveLink: "https://drive.google.com/file/d/12345/view",
-      geminiChatLink: "https://gemini.google.com/share/abc123",
+      geminiChatLink: "https://share.gemini.google/xEqH13njPWhH",
     });
   });
 
@@ -616,6 +616,15 @@ describe("API routes security and business logic", () => {
       }
       if (table === "ambassador_submissions") {
         return makeDeleteChain([{ id: "sub1" }, { id: "sub2" }]);
+      }
+      if (table === "app_settings") {
+        return {
+          delete: () => ({
+            like: () => ({
+              select: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        };
       }
       if (table === "survey_completions") {
         return makeDeleteChain([{ id: "comp1" }, { id: "comp2" }, { id: "comp3" }]);

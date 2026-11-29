@@ -2,6 +2,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { normalizeEmail, isValidEmail } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { getPublicPortalMeta } from "@/lib/env";
+import { getSubmissionForAmbassador } from "@/lib/submissions-store";
 import type { SurveySettingRecord, SurveyType } from "@/types";
 
 export const DEFAULT_PRE_SURVEY_URL = "https://producttrialsurvey.geministudentambassador.com/";
@@ -65,7 +66,7 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
     surveySettings,
     { data: completions },
     { data: certificate },
-    submissionRes,
+    submissionRow,
   ] = await Promise.all([
     supabase
       .from("ambassadors")
@@ -83,11 +84,7 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
       .select("certificate_id, issued_at")
       .eq("ambassador_id", ambassadorId)
       .maybeSingle(),
-    supabase
-      .from("ambassador_submissions")
-      .select("drive_link, gemini_chat_link, sheet_synced, sheet_sync_error, submitted_at")
-      .eq("ambassador_id", ambassadorId)
-      .maybeSingle(),
+    getSubmissionForAmbassador(ambassadorId),
   ]);
 
   if (ambErr || !ambassador) {
@@ -100,7 +97,6 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
   const postCompletion = (completions || []).find(
     (c) => c.survey_type === "post_survey" && c.status === "completed"
   );
-  const submissionRow = submissionRes.error ? null : submissionRes.data;
 
   const preDone = Boolean(preCompletion);
   const submissionDone = Boolean(submissionRow);

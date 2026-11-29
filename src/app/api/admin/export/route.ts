@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-guard";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { getAllSubmissions } from "@/lib/submissions-store";
 import { logAuditEvent } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   const type = searchParams.get("type") === "attendance" ? "attendance" : "ambassadors";
 
   const supabase = getSupabaseAdmin();
-  const [{ data: ambassadors }, { data: completions }, { data: certificates }, submissionsRes] =
+  const [{ data: ambassadors }, { data: completions }, { data: certificates }, submissionRows] =
     await Promise.all([
       supabase
         .from("ambassadors")
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
         .order("full_name", { ascending: true }),
       supabase.from("survey_completions").select("*"),
       supabase.from("certificates").select("*"),
-      supabase.from("ambassador_submissions").select("*"),
+      getAllSubmissions(),
     ]);
 
   const compMap = new Map<
@@ -49,13 +50,11 @@ export async function GET(request: Request) {
   }
 
   const subMap = new Map<string, { driveLink: string; geminiChatLink: string }>();
-  if (!submissionsRes.error) {
-    for (const s of submissionsRes.data || []) {
-      subMap.set(s.ambassador_id, {
-        driveLink: s.drive_link || "",
-        geminiChatLink: s.gemini_chat_link || "",
-      });
-    }
+  for (const s of submissionRows) {
+    subMap.set(s.ambassador_id, {
+      driveLink: s.drive_link || "",
+      geminiChatLink: s.gemini_chat_link || "",
+    });
   }
 
   const certMap = new Map<string, { id: string; issuedAt: string }>();

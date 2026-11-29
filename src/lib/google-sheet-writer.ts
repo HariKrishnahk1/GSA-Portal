@@ -20,7 +20,10 @@ export function isValidGeminiChatUrl(rawUrl: string): boolean {
     if (u.protocol !== "https:") return false;
     const host = u.hostname.toLowerCase();
     return (
+      host === "share.gemini.google" ||
+      host.endsWith(".gemini.google") ||
       host === "gemini.google.com" ||
+      host.endsWith(".gemini.google.com") ||
       host === "g.co" ||
       host === "aistudio.google.com" ||
       host === "bard.google.com"

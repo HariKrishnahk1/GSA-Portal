@@ -9,6 +9,7 @@ import {
   isValidGoogleDriveUrl,
   syncSubmissionToGoogleSheet,
 } from "@/lib/google-sheet-writer";
+import { upsertSubmissionRecord } from "@/lib/submissions-store";
 import { logAuditEvent } from "@/lib/audit";
 
 const submissionSchema = z.object({
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Please enter a valid Gemini chat share URL starting with https://gemini.google.com/ or https://g.co/.",
+          "Please enter a valid Gemini chat share URL (for example https://share.gemini.google/... or https://gemini.google.com/...).",
       },
       { status: 400 }
     );
@@ -90,40 +91,17 @@ export async function POST(request: Request) {
   });
 
   const nowIso = new Date().toISOString();
-  const { data: saved, error: saveErr } = await supabase
-    .from("ambassador_submissions")
-    .upsert(
-      {
-        ambassador_id: ambassador.id,
-        email: ambassador.email,
-        full_name: ambassador.full_name,
-        drive_link: driveLink,
-        gemini_chat_link: geminiChatLink,
-        sheet_synced: sheetResult.synced,
-        sheet_synced_at: sheetResult.synced ? nowIso : null,
-        sheet_sync_error: sheetResult.synced ? null : sheetResult.error || null,
-        submitted_at: nowIso,
-      },
-      { onConflict: "ambassador_id" }
-    )
-    .select("*")
-    .single();
-
-  if (saveErr) {
-    if (saveErr.message.includes("ambassador_submissions")) {
-      return NextResponse.json(
-        {
-          error:
-            "Submissions table not created yet. Run supabase/migrations/002_ambassador_submissions.sql in Supabase SQL Editor.",
-        },
-        { status: 503 }
-      );
-    }
-    return NextResponse.json(
-      { error: `Failed to save submission: ${saveErr.message}` },
-      { status: 500 }
-    );
-  }
+  const saved = await upsertSubmissionRecord({
+    ambassador_id: ambassador.id,
+    email: ambassador.email,
+    full_name: ambassador.full_name,
+    drive_link: driveLink,
+    gemini_chat_link: geminiChatLink,
+    sheet_synced: sheetResult.synced,
+    sheet_synced_at: sheetResult.synced ? nowIso : null,
+    sheet_sync_error: sheetResult.synced ? null : sheetResult.error || null,
+    submitted_at: nowIso,
+  });
 
   await logAuditEvent(ambassador.email, "ambassador_links_submitted", {
     ambassadorId: ambassador.id,

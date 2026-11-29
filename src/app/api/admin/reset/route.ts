@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-guard";
 import { getCertificateBucket } from "@/lib/env";
 import { resetExcelMemoryCache } from "@/lib/excel";
+import { clearAllSubmissionRecords } from "@/lib/submissions-store";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 export async function POST(request: Request) {
@@ -44,17 +45,8 @@ export async function POST(request: Request) {
     );
   }
 
-  // 3. Clear Drive & Gemini link submissions (if migration 002 has been applied)
-  let deletedSubmissionsCount = 0;
-  const { data: deletedSubs, error: subDelErr } = await supabase
-    .from("ambassador_submissions")
-    .delete()
-    .not("id", "is", null)
-    .select("id");
-
-  if (!subDelErr) {
-    deletedSubmissionsCount = (deletedSubs || []).length;
-  }
+  // 3. Clear Drive & Gemini link submissions (from ambassador_submissions or fallback store)
+  const deletedSubmissionsCount = await clearAllSubmissionRecords();
 
   // 4. Clear all survey completions so every ambassador starts fresh from Step 1
   const { data: deletedCompletions, error: compDelErr } = await supabase

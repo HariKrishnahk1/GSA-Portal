@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession, verifyCsrfOrigin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
-import { getSupabaseAdmin } from "@/lib/supabase";
 import { getSurveySettings, recordVerifiedSurveySubmission } from "@/lib/surveys";
+import { getSubmissionForAmbassador } from "@/lib/submissions-store";
 import { checkAmbassadorEligibility } from "@/lib/certificates";
 import { logAuditEvent } from "@/lib/audit";
 
@@ -64,14 +64,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const supabase = getSupabaseAdmin();
-    const { data: submissionRow, error: subErr } = await supabase
-      .from("ambassador_submissions")
-      .select("id")
-      .eq("ambassador_id", session.ambassadorId)
-      .maybeSingle();
-
-    if (!subErr && !submissionRow) {
+    const submissionRow = await getSubmissionForAmbassador(session.ambassadorId);
+    if (!submissionRow) {
       return NextResponse.json(
         {
           error:

@@ -3,6 +3,7 @@ import { getServerSession } from "@/lib/auth";
 import { getPublicPortalMeta, isSupabaseConfigured } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getSurveySettings } from "@/lib/surveys";
+import { getSubmissionForAmbassador } from "@/lib/submissions-store";
 import { EmbeddedSurveyClient } from "@/components/EmbeddedSurveyClient";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function EmbeddedSurveyPage({
   }
 
   const supabase = getSupabaseAdmin();
-  const [{ data: ambassador }, surveySettings, { data: preCompletion }, submissionRes] =
+  const [{ data: ambassador }, surveySettings, { data: preCompletion }, submissionRow] =
     await Promise.all([
       supabase
         .from("ambassadors")
@@ -45,18 +46,14 @@ export default async function EmbeddedSurveyPage({
         .eq("survey_type", "pre_survey")
         .eq("status", "completed")
         .maybeSingle(),
-      supabase
-        .from("ambassador_submissions")
-        .select("id")
-        .eq("ambassador_id", session.ambassadorId)
-        .maybeSingle(),
+      getSubmissionForAmbassador(session.ambassadorId),
     ]);
 
   if (!ambassador) {
     redirect("/");
   }
 
-  const hasSubmission = !submissionRes.error && Boolean(submissionRes.data);
+  const hasSubmission = Boolean(submissionRow);
 
   // Post Survey requires Admin window open, Pre Survey completed, AND Drive/Gemini links submitted
   if (type === "post" && (!surveySettings.post_survey.is_unlocked || !preCompletion || !hasSubmission)) {

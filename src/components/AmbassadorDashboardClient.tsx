@@ -445,7 +445,7 @@ export function AmbassadorDashboardClient({
                         required
                         value={geminiChatInput}
                         onChange={(e) => setGeminiChatInput(e.target.value)}
-                        placeholder="https://gemini.google.com/share/..."
+                        placeholder="https://share.gemini.google/..."
                         className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
