@@ -704,10 +704,12 @@ export function AdminDashboardClient({
                           failedCount?: number;
                           error?: string;
                         };
-                        if (!res.ok) {
+                        if (!res.ok || (json.failedCount && json.failedCount > 0)) {
                           setBanner({
                             type: "error",
-                            text: json.error || "Google Sheet sync failed.",
+                            text:
+                              json.error ||
+                              "Google Sheet sync failed. Configure your Apps Script Web App URL & Secret under Surveys -> Google Sheet Writer.",
                           });
                         } else {
                           setBanner({

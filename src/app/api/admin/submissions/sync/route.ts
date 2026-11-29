@@ -47,10 +47,14 @@ export async function POST(request: Request) {
     failedCount,
   });
 
-  return NextResponse.json({
-    ok: failedCount === 0,
-    syncedCount,
-    failedCount,
-    error: lastError,
-  });
+  const hasFailures = failedCount > 0;
+  return NextResponse.json(
+    {
+      ok: !hasFailures,
+      syncedCount,
+      failedCount,
+      error: lastError,
+    },
+    { status: hasFailures && syncedCount === 0 ? 400 : 200 }
+  );
 }
