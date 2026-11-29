@@ -126,7 +126,7 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
         submittedAt: preCompletion?.submitted_at || null,
       },
       submission: {
-        isUnlocked: preDone,
+        isUnlocked: true,
         status: (submissionDone ? "completed" : "pending") as "completed" | "pending",
         driveLink: submissionRow?.drive_link || "",
         geminiChatLink: submissionRow?.gemini_chat_link || "",

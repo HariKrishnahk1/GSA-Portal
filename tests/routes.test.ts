@@ -468,7 +468,7 @@ describe("API routes security and business logic", () => {
     expect(deleteCompletionsEq).toHaveBeenCalledWith("survey_type", "pre_survey");
   });
 
-  it("validates Google Drive & Gemini URLs, enforces Pre Survey gating, and syncs ambassador submission", async () => {
+  it("validates Google Drive & Gemini URLs, allows submission anytime, and syncs to Google Sheet", async () => {
     const token = createSessionToken({
       role: "ambassador",
       email: "akilrmhss@gmail.com",
@@ -492,27 +492,10 @@ describe("API routes security and business logic", () => {
     );
     expect(badDrive.status).toBe(400);
 
+    // Works even before Pre Survey is completed
     mockCheckEligibility.mockResolvedValue({
       eligible: false,
       preCompletedAt: null,
-      postCompletedAt: null,
-    });
-
-    const preMissing = await submissionsPost(
-      new Request("http://localhost:3000/api/ambassador/submissions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
-        body: JSON.stringify({
-          driveLink: "https://drive.google.com/file/d/12345/view",
-          geminiChatLink: "https://gemini.google.com/share/abc123",
-        }),
-      })
-    );
-    expect(preMissing.status).toBe(403);
-
-    mockCheckEligibility.mockResolvedValue({
-      eligible: false,
-      preCompletedAt: "2026-11-29T07:00:00.000Z",
       postCompletedAt: null,
     });
     mockSyncToSheet.mockResolvedValue({ synced: true, updatedRow: 2 });

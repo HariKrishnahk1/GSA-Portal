@@ -156,6 +156,7 @@ export function AmbassadorDashboardClient({
       });
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
+        preCompleted?: boolean;
         error?: string;
         submission?: {
           sheetSynced?: boolean;
@@ -170,11 +171,15 @@ export function AmbassadorDashboardClient({
 
       if (json.submission?.sheetSynced) {
         setSubmissionMessage(
-          "Links saved and updated in the Google Sheet! Post Survey is now unlocked."
+          json.preCompleted
+            ? "Links saved and updated in the Google Sheet! Post Survey is now unlocked."
+            : "Links saved and updated in the Google Sheet! Complete Pre Survey to unlock Post Survey."
         );
       } else {
         setSubmissionMessage(
-          "Links saved in portal and Post Survey is unlocked. (Google Sheet sync pending admin configuration.)"
+          json.preCompleted
+            ? "Links saved in portal and Post Survey is unlocked."
+            : "Links saved in portal! Complete Pre Survey to unlock Post Survey."
         );
       }
       await refreshDashboard();
@@ -485,7 +490,7 @@ export function AmbassadorDashboardClient({
                     ) : surveys.submission.status === "completed" ? (
                       "Update Links"
                     ) : (
-                      "Save & Unlock Post Survey"
+                      "Save & Submit Links"
                     )}
                   </button>
                 </form>

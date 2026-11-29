@@ -67,14 +67,8 @@ export async function POST(request: Request) {
     );
   }
 
-  // Must complete Pre Survey first
   const eligibility = await checkAmbassadorEligibility(session.ambassadorId);
-  if (!eligibility.preCompletedAt) {
-    return NextResponse.json(
-      { error: "Complete and submit the Pre Survey first before uploading your links." },
-      { status: 403 }
-    );
-  }
+  const preCompleted = Boolean(eligibility.preCompletedAt);
 
   const supabase = getSupabaseAdmin();
   const { data: ambassador, error: ambErr } = await supabase
@@ -140,6 +134,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
+    preCompleted,
     submission: {
       driveLink: saved.drive_link,
       geminiChatLink: saved.gemini_chat_link,
