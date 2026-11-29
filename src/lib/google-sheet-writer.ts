@@ -1,7 +1,60 @@
 import crypto from "node:crypto";
 import { normalizeEmail } from "@/lib/auth";
+import { isSupabaseConfigured } from "@/lib/env";
+import { getSupabaseAdmin } from "@/lib/supabase";
 
 export const DEFAULT_SUBMISSIONS_SHEET_ID = "1nbh8uh7fcLQiPOtPk0_lYOy0NwwWbeaXVRpR2JEskCY";
+const SHEET_WRITER_CONFIG_KEY = "google_sheet_writer_config";
+
+export async function getSheetWriterConfig(): Promise<{
+  webhookUrl: string;
+  writeSecret: string;
+}> {
+  const envUrl = (process.env.GOOGLE_SHEET_SUBMIT_WEBHOOK_URL || "").trim();
+  const envSecret = (process.env.GOOGLE_SHEET_WRITE_SECRET || "").trim();
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = getSupabaseAdmin();
+      const { data } = await supabase
+        .from("app_settings")
+        .select("value")
+        .eq("key", SHEET_WRITER_CONFIG_KEY)
+        .maybeSingle();
+
+      const saved = (data?.value || {}) as { webhookUrl?: string; writeSecret?: string };
+      return {
+        webhookUrl: (saved.webhookUrl || envUrl).trim(),
+        writeSecret: (saved.writeSecret || envSecret).trim(),
+      };
+    } catch {
+      // ignore and fall back to env
+    }
+  }
+
+  return { webhookUrl: envUrl, writeSecret: envSecret };
+}
+
+export async function saveSheetWriterConfig(params: {
+  webhookUrl: string;
+  writeSecret: string;
+}): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase.from("app_settings").upsert(
+    {
+      key: SHEET_WRITER_CONFIG_KEY,
+      value: {
+        webhookUrl: params.webhookUrl.trim(),
+        writeSecret: params.writeSecret.trim(),
+        updatedAt: new Date().toISOString(),
+      },
+    },
+    { onConflict: "key" }
+  );
+  if (error) {
+    throw new Error(`Failed to save Google Sheet writer config: ${error.message}`);
+  }
+}
 
 export function isValidGoogleDriveUrl(rawUrl: string): boolean {
   try {
@@ -33,11 +86,10 @@ export function isValidGeminiChatUrl(rawUrl: string): boolean {
   }
 }
 
-export function isGoogleSheetWriteConfigured(): boolean {
+export async function isGoogleSheetWriteConfigured(): Promise<boolean> {
+  const cfg = await getSheetWriterConfig();
   return Boolean(
-    (process.env.GOOGLE_SHEET_SUBMIT_WEBHOOK_URL?.trim() &&
-      process.env.GOOGLE_SHEET_WRITE_SECRET?.trim()) ||
-      process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()
+    (cfg.webhookUrl && cfg.writeSecret) || process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()
   );
 }
 
@@ -223,8 +275,9 @@ export async function syncSubmissionToGoogleSheet(params: {
   driveLink: string;
   geminiChatLink: string;
 }): Promise<{ synced: boolean; error?: string; updatedRow?: number }> {
-  const appsScriptUrl = process.env.GOOGLE_SHEET_SUBMIT_WEBHOOK_URL?.trim();
-  const writeSecret = process.env.GOOGLE_SHEET_WRITE_SECRET?.trim();
+  const cfg = await getSheetWriterConfig();
+  const appsScriptUrl = cfg.webhookUrl;
+  const writeSecret = cfg.writeSecret;
 
   if (appsScriptUrl && writeSecret) {
     try {

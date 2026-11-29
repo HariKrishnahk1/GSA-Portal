@@ -176,7 +176,7 @@ export async function getAdminOverviewData() {
     },
     submissionsSheet: {
       sheetId: process.env.GOOGLE_SUBMISSIONS_SHEET_ID?.trim() || DEFAULT_SUBMISSIONS_SHEET_ID,
-      writeConfigured: isGoogleSheetWriteConfigured(),
+      writeConfigured: await isGoogleSheetWriteConfigured(),
       totalSubmissions: submissionByAmb.size,
       pendingSheetSync: rows.filter((r) => r.driveLink && !r.sheetSynced).length,
     },

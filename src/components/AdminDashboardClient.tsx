@@ -137,6 +137,11 @@ export function AdminDashboardClient({
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [templatePreviewBuster, setTemplatePreviewBuster] = useState(Date.now());
 
+  // Google Sheet link writer config state
+  const [sheetWebhookUrl, setSheetWebhookUrl] = useState("");
+  const [sheetWriteSecret, setSheetWriteSecret] = useState("");
+  const [savingSheetWriter, setSavingSheetWriter] = useState(false);
+
   const reloadOverview = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -1125,6 +1130,117 @@ export function AdminDashboardClient({
                     >
                       <Save className="h-4 w-4" />
                       Save Survey URLs
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-[#202124]">
+                      Google Sheet Writer (Drive Link &amp; Gemini Chat Columns)
+                    </h3>
+                    <p className="text-xs text-[#5f6368]">
+                      Deploy <code>google-apps-script/drive-gemini-sheet-writer.gs</code> as a Web
+                      App on your Google Sheet and paste the Web App URL + Secret below.
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      data.submissionsSheet.writeConfigured
+                        ? "bg-emerald-50 text-[#1e8e3e] border border-emerald-200"
+                        : "bg-amber-50 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    {data.submissionsSheet.writeConfigured ? "Configured" : "Not Configured"}
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setBanner(null);
+                    setSavingSheetWriter(true);
+                    try {
+                      const res = await fetch("/api/admin/submissions/config", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          webhookUrl: sheetWebhookUrl,
+                          writeSecret: sheetWriteSecret,
+                        }),
+                      });
+                      const json = (await res.json()) as { error?: string };
+                      if (!res.ok) {
+                        setBanner({
+                          type: "error",
+                          text: json.error || "Failed to save Google Sheet writer settings.",
+                        });
+                        return;
+                      }
+                      const syncRes = await fetch("/api/admin/submissions/sync", { method: "POST" });
+                      const syncJson = (await syncRes.json()) as {
+                        syncedCount?: number;
+                        failedCount?: number;
+                        error?: string;
+                      };
+                      if (syncJson.failedCount && syncJson.error) {
+                        setBanner({
+                          type: "error",
+                          text: `Saved settings, but sync reported: ${syncJson.error}`,
+                        });
+                      } else {
+                        setBanner({
+                          type: "success",
+                          text: `Google Sheet writer saved and synced ${syncJson.syncedCount || 0} pending submission(s)!`,
+                        });
+                      }
+                      await reloadOverview();
+                    } finally {
+                      setSavingSheetWriter(false);
+                    }
+                  }}
+                  className="grid gap-3 md:grid-cols-2"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wide text-[#5f6368]">
+                      Apps Script Web App URL
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      value={sheetWebhookUrl}
+                      onChange={(e) => setSheetWebhookUrl(e.target.value)}
+                      placeholder="https://script.google.com/macros/s/.../exec"
+                      className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs focus:border-[#1a73e8] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wide text-[#5f6368]">
+                      GOOGLE_SHEET_WRITE_SECRET
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={sheetWriteSecret}
+                      onChange={(e) => setSheetWriteSecret(e.target.value)}
+                      placeholder="Same secret set in Apps Script Properties"
+                      className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs focus:border-[#1a73e8] focus:outline-none"
+                    />
+                  </div>
+                  <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-[#5f6368]">
+                      Pending sheet syncs: <strong>{data.submissionsSheet.pendingSheetSync}</strong>{" "}
+                      / {data.submissionsSheet.totalSubmissions}
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={savingSheetWriter}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#34a853] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e8e3e] disabled:opacity-60 cursor-pointer"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {savingSheetWriter ? "Saving & Syncing..." : "Save & Sync Pending Links"}
                     </button>
                   </div>
                 </form>
