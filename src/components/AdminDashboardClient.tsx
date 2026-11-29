@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Lock,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Sparkles,
@@ -110,6 +111,7 @@ export function AdminDashboardClient({
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [loggingOut, setLoggingOut] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Ambassador filters
@@ -161,6 +163,44 @@ export function AdminDashboardClient({
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
     router.refresh();
+  };
+
+  const handleResetAll = async () => {
+    if (
+      !window.confirm(
+        "Reset all logs, survey completions, Drive/Gemini link submissions, and issued certificates to start fresh from Step 1?\n\n(Your ambassador roster, survey URLs, and uploaded certificate template will be preserved.)"
+      )
+    ) {
+      return;
+    }
+
+    setBanner(null);
+    setResetting(true);
+    try {
+      const res = await fetch("/api/admin/reset", { method: "POST" });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        deleted?: {
+          auditLogs: number;
+          surveyCompletions: number;
+          submissions: number;
+          certificates: number;
+        };
+      };
+      if (!res.ok || !json.ok) {
+        setBanner({ type: "error", text: json.error || "Failed to reset portal logs and progress." });
+        return;
+      }
+
+      setBanner({
+        type: "success",
+        text: `Portal reset complete: cleared ${json.deleted?.auditLogs || 0} logs, ${json.deleted?.surveyCompletions || 0} survey completions, ${json.deleted?.submissions || 0} link submissions, and ${json.deleted?.certificates || 0} certificates. Ready to start fresh!`,
+      });
+      await reloadOverview();
+    } finally {
+      setResetting(false);
+    }
   };
 
   const filteredAmbassadors = useMemo(() => {
@@ -472,15 +512,24 @@ export function AdminDashboardClient({
               })}
             </nav>
 
-            <div className="mt-4 border-t border-slate-100 pt-3 px-1">
+            <div className="mt-4 border-t border-slate-100 pt-3 px-1 space-y-2">
               <button
                 type="button"
                 onClick={reloadOverview}
-                disabled={refreshing}
+                disabled={refreshing || resetting}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[#3c4043] hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
                 {refreshing ? "Refreshing..." : "Refresh Data"}
+              </button>
+              <button
+                type="button"
+                onClick={handleResetAll}
+                disabled={resetting || refreshing}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-[#b3261e] hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+              >
+                <RotateCcw className={`h-3.5 w-3.5 ${resetting ? "animate-spin" : ""}`} />
+                {resetting ? "Resetting..." : "Reset & Start Fresh"}
               </button>
             </div>
           </div>
@@ -569,7 +618,20 @@ export function AdminDashboardClient({
 
               {/* Recent Audit Logs */}
               <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-                <h3 className="text-base font-bold text-[#202124]">Recent Security & Audit Logs</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-[#202124]">
+                    Recent Security & Audit Logs
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleResetAll}
+                    disabled={resetting}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-[#b3261e] hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RotateCcw className={`h-3.5 w-3.5 ${resetting ? "animate-spin" : ""}`} />
+                    Reset Logs &amp; Progress
+                  </button>
+                </div>
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
@@ -663,6 +725,15 @@ export function AdminDashboardClient({
                     <Download className="h-4 w-4" />
                     Export to Excel
                   </a>
+                  <button
+                    type="button"
+                    onClick={handleResetAll}
+                    disabled={resetting}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-[#b3261e] hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RotateCcw className={`h-3.5 w-3.5 ${resetting ? "animate-spin" : ""}`} />
+                    Reset All
+                  </button>
                 </div>
               </div>
 
@@ -831,15 +902,26 @@ export function AdminDashboardClient({
                       links.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleSyncExcel}
-                    disabled={syncingExcel}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#34a853] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1e8e3e] disabled:opacity-60 cursor-pointer"
-                  >
-                    <RefreshCw className={`h-4 w-4 ${syncingExcel ? "animate-spin" : ""}`} />
-                    {syncingExcel ? "Synchronizing..." : "Sync Excel Now"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSyncExcel}
+                      disabled={syncingExcel}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#34a853] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1e8e3e] disabled:opacity-60 cursor-pointer"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${syncingExcel ? "animate-spin" : ""}`} />
+                      {syncingExcel ? "Synchronizing..." : "Sync Excel Now"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetAll}
+                      disabled={resetting}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#b3261e] hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RotateCcw className={`h-3.5 w-3.5 ${resetting ? "animate-spin" : ""}`} />
+                      Reset All
+                    </button>
+                  </div>
                 </div>
 
                 <form onSubmit={handleSaveExcelUrl} className="space-y-3">
@@ -962,28 +1044,39 @@ export function AdminDashboardClient({
                       Control Post Survey availability and external Google Form destinations.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleTogglePostSurvey}
-                    disabled={savingSurvey}
-                    className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition cursor-pointer ${
-                      data.surveySettings.postSurvey.isUnlocked
-                        ? "bg-amber-600 hover:bg-amber-700"
-                        : "bg-[#34a853] hover:bg-[#1e8e3e]"
-                    }`}
-                  >
-                    {data.surveySettings.postSurvey.isUnlocked ? (
-                      <>
-                        <Lock className="h-4 w-4" />
-                        Lock Post Survey
-                      </>
-                    ) : (
-                      <>
-                        <Unlock className="h-4 w-4" />
-                        Unlock Post Survey
-                      </>
-                    )}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleTogglePostSurvey}
+                      disabled={savingSurvey}
+                      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition cursor-pointer ${
+                        data.surveySettings.postSurvey.isUnlocked
+                          ? "bg-amber-600 hover:bg-amber-700"
+                          : "bg-[#34a853] hover:bg-[#1e8e3e]"
+                      }`}
+                    >
+                      {data.surveySettings.postSurvey.isUnlocked ? (
+                        <>
+                          <Lock className="h-4 w-4" />
+                          Lock Post Survey
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="h-4 w-4" />
+                          Unlock Post Survey
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetAll}
+                      disabled={resetting}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#b3261e] hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RotateCcw className={`h-3.5 w-3.5 ${resetting ? "animate-spin" : ""}`} />
+                      Reset All
+                    </button>
+                  </div>
                 </div>
 
                 <form onSubmit={handleSaveSurveyUrls} className="grid gap-4 md:grid-cols-2">
@@ -1097,17 +1190,28 @@ export function AdminDashboardClient({
                       (rendered in Google Sans Bold).
                     </p>
                   </div>
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1a73e8] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1557b0]">
-                    <Upload className="h-4 w-4" />
-                    {uploadingTemplate ? "Uploading..." : "Upload Template"}
-                    <input
-                      type="file"
-                      accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
-                      onChange={handleUploadTemplate}
-                      disabled={uploadingTemplate}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#1a73e8] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1557b0]">
+                      <Upload className="h-4 w-4" />
+                      {uploadingTemplate ? "Uploading..." : "Upload Template"}
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
+                        onChange={handleUploadTemplate}
+                        disabled={uploadingTemplate}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleResetAll}
+                      disabled={resetting}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-[#b3261e] hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RotateCcw className={`h-3.5 w-3.5 ${resetting ? "animate-spin" : ""}`} />
+                      Reset All
+                    </button>
+                  </div>
                 </div>
 
                 {/* Live Template Preview */}

@@ -12,6 +12,11 @@ const {
   mockSyncExcel: vi.fn(),
   mockSupabase: {
     from: vi.fn(),
+    storage: {
+      from: () => ({
+        remove: vi.fn().mockResolvedValue({ data: [{ name: "cert.pdf" }] }),
+      }),
+    },
   },
   mockRecordWebhook: vi.fn(),
   mockGetSurveySettings: vi.fn(),
@@ -22,6 +27,7 @@ const {
 vi.mock("@/lib/excel", () => ({
   ExcelSyncError: class ExcelSyncError extends Error {},
   syncAmbassadorsFromExcel: mockSyncExcel,
+  resetExcelMemoryCache: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -54,6 +60,7 @@ import { POST as webhookPost } from "@/app/api/webhooks/google-forms/route";
 import { POST as tallySubmitPost } from "@/app/api/ambassador/survey-submitted/route";
 import { POST as submissionsPost } from "@/app/api/ambassador/submissions/route";
 import { PATCH as adminSurveysPatch } from "@/app/api/admin/surveys/route";
+import { POST as adminResetPost } from "@/app/api/admin/reset/route";
 import { createSessionToken } from "@/lib/auth";
 import { cookies } from "next/headers";
 
@@ -573,6 +580,93 @@ describe("API routes security and business logic", () => {
       fullName: "Akil S",
       driveLink: "https://drive.google.com/file/d/12345/view",
       geminiChatLink: "https://gemini.google.com/share/abc123",
+    });
+  });
+
+  it("blocks non-admins from admin reset and clears logs and progress for admin", async () => {
+    const ambToken = createSessionToken({
+      role: "ambassador",
+      email: "akilrmhss@gmail.com",
+      ambassadorId: "33333333-3333-3333-3333-333333333333",
+      fullName: "Akil S",
+    });
+
+    vi.mocked(cookies).mockResolvedValue({
+      get: () => ({ value: ambToken }),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+    const forbidden = await adminResetPost(
+      new Request("http://localhost:3000/api/admin/reset", {
+        method: "POST",
+        headers: { origin: "http://localhost:3000" },
+      })
+    );
+    expect(forbidden.status).toBe(403);
+
+    const adminToken = createSessionToken({
+      role: "admin",
+      email: "harikrishnadk2007@gmail.com",
+      fullName: "Administrator",
+    });
+
+    vi.mocked(cookies).mockResolvedValue({
+      get: () => ({ value: adminToken }),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+    const makeDeleteChain = (rows: Array<{ id: string }>) => ({
+      delete: () => ({
+        not: () => ({
+          select: vi.fn().mockResolvedValue({ data: rows, error: null }),
+        }),
+      }),
+    });
+
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "certificates") {
+        return {
+          select: vi.fn().mockResolvedValue({
+            data: [{ id: "cert1", certificate_url: "generated/1/cert.pdf" }],
+            error: null,
+          }),
+          ...makeDeleteChain([{ id: "cert1" }]),
+        };
+      }
+      if (table === "ambassador_submissions") {
+        return makeDeleteChain([{ id: "sub1" }, { id: "sub2" }]);
+      }
+      if (table === "survey_completions") {
+        return makeDeleteChain([{ id: "comp1" }, { id: "comp2" }, { id: "comp3" }]);
+      }
+      if (table === "audit_logs") {
+        return makeDeleteChain([{ id: "log1" }, { id: "log2" }]);
+      }
+      return {};
+    });
+
+    const ok = await adminResetPost(
+      new Request("http://localhost:3000/api/admin/reset", {
+        method: "POST",
+        headers: { origin: "http://localhost:3000" },
+      })
+    );
+    expect(ok.status).toBe(200);
+    const json = (await ok.json()) as {
+      ok: boolean;
+      deleted: {
+        auditLogs: number;
+        surveyCompletions: number;
+        submissions: number;
+        certificates: number;
+        storagePdfs: number;
+      };
+    };
+    expect(json.ok).toBe(true);
+    expect(json.deleted).toEqual({
+      auditLogs: 2,
+      surveyCompletions: 3,
+      submissions: 2,
+      certificates: 1,
+      storagePdfs: 1,
     });
   });
 });
