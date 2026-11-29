@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { checkAmbassadorEligibility } from "@/lib/certificates";
 import {
+  isGoogleSheetWriteConfigured,
   isValidGeminiChatUrl,
   isValidGoogleDriveUrl,
   syncSubmissionToGoogleSheet,
@@ -83,12 +84,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Active ambassador record not found." }, { status: 404 });
   }
 
-  const sheetResult = await syncSubmissionToGoogleSheet({
-    email: ambassador.email,
-    fullName: ambassador.full_name,
-    driveLink,
-    geminiChatLink,
-  });
+  const writeConfigured = await isGoogleSheetWriteConfigured();
+  const sheetResult = writeConfigured
+    ? await syncSubmissionToGoogleSheet({
+        email: ambassador.email,
+        fullName: ambassador.full_name,
+        driveLink,
+        geminiChatLink,
+      })
+    : { synced: false };
 
   const nowIso = new Date().toISOString();
   const saved = await upsertSubmissionRecord({

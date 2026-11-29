@@ -51,6 +51,7 @@ vi.mock("@/lib/google-sheet-writer", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/google-sheet-writer")>();
   return {
     ...actual,
+    isGoogleSheetWriteConfigured: vi.fn().mockResolvedValue(true),
     syncSubmissionToGoogleSheet: mockSyncToSheet,
   };
 });

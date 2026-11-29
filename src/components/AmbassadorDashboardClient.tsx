@@ -469,11 +469,11 @@ export function AmbassadorDashboardClient({
                     <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[11px] text-emerald-900">
                       <strong>Saved:</strong> {formatDateTime(surveys.submission.submittedAt)}
                       {" • "}
-                      {surveys.submission.sheetSynced ? (
-                        <span className="font-semibold text-[#1e8e3e]">Synced to Google Sheet</span>
-                      ) : (
-                        <span className="text-amber-700">Saved in portal</span>
-                      )}
+                      <span className="font-semibold text-[#1e8e3e]">
+                        {surveys.submission.sheetSynced
+                          ? "Synced to Google Sheet"
+                          : "Recorded in Portal"}
+                      </span>
                     </div>
                   )}
 
@@ -485,7 +485,7 @@ export function AmbassadorDashboardClient({
                     {savingSubmission ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Saving &amp; Syncing...
+                        Saving...
                       </>
                     ) : surveys.submission.status === "completed" ? (
                       "Update Links"
