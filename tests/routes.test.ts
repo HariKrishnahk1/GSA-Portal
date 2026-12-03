@@ -126,6 +126,27 @@ describe("API routes security and business logic", () => {
     expect(goodJson.role).toBe("admin");
     expect(goodJson.redirectTo).toBe("/admin");
     expect(goodPass.headers.get("set-cookie")).toContain("gsa_session=");
+
+    // Secondary admin email (dkharikrishna2007@gmail.com) also uses admin password flow
+    const secStep1 = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "dkharikrishna2007@gmail.com" }),
+      })
+    );
+    expect(secStep1.status).toBe(200);
+    expect((await secStep1.json()).requiresPassword).toBe(true);
+
+    const secGood = await loginPost(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: "dkharikrishna2007@gmail.com", password: "0221" }),
+      })
+    );
+    expect(secGood.status).toBe(200);
+    expect((await secGood.json()).role).toBe("admin");
   });
 
   it("rejects unregistered ambassador emails and logs in registered Excel ambassadors", async () => {

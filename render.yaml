@@ -19,7 +19,7 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: ADMIN_EMAIL
-        value: harikrishnadk2007@gmail.com
+        value: harikrishnadk2007@gmail.com,dkharikrishna2007@gmail.com,dkharikrishna2007@gmail.com
       - key: ADMIN_PASSWORD_HASH
         sync: false
       - key: SESSION_SECRET

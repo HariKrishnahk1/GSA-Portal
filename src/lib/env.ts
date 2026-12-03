@@ -36,8 +36,27 @@ export function getSupabaseServiceRoleKey(): string {
   return val;
 }
 
+const DEFAULT_ADMIN_EMAILS = [
+  "harikrishnadk2007@gmail.com",
+  "dkharikrishna2007@gmail.com",
+];
+
+export function getAdminEmails(): string[] {
+  const configured = [process.env.ADMIN_EMAIL || "", process.env.ADMIN_EMAILS || ""]
+    .join(",")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+
+  return Array.from(new Set([...DEFAULT_ADMIN_EMAILS, ...configured]));
+}
+
 export function getAdminEmail(): string {
-  return (process.env.ADMIN_EMAIL || "harikrishnadk2007@gmail.com").trim().toLowerCase();
+  return getAdminEmails()[0];
+}
+
+export function isAdminEmail(email: string): boolean {
+  return getAdminEmails().includes(email.trim().toLowerCase());
 }
 
 export function getAdminPasswordHash(): string {

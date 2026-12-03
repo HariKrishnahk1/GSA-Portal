@@ -10,8 +10,8 @@ import {
 } from "@/lib/auth";
 import {
   ConfigError,
-  getAdminEmail,
   getAdminPasswordHash,
+  isAdminEmail,
   isSupabaseConfigured,
 } from "@/lib/env";
 import { checkRateLimit, getClientIp, resetRateLimit } from "@/lib/rate-limit";
@@ -60,10 +60,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const adminEmail = getAdminEmail();
-
   // --- Special Admin Login Path ---
-  if (email === adminEmail) {
+  if (isAdminEmail(email)) {
     const password = parsed.data.password;
     if (typeof password !== "string" || password.length === 0) {
       return NextResponse.json({
@@ -96,7 +94,7 @@ export async function POST(request: Request) {
         const supabase = getSupabaseAdmin();
         await supabase.from("admin_users").upsert(
           {
-            email: adminEmail,
+            email,
             password_hash: expectedHash,
             role: "admin",
           },
@@ -107,8 +105,8 @@ export async function POST(request: Request) {
       }
     }
 
-    await logAuditEvent(adminEmail, "admin_login_success", { ip });
-    const token = createSessionToken({ role: "admin", email: adminEmail, fullName: "Administrator" });
+    await logAuditEvent(email, "admin_login_success", { ip });
+    const token = createSessionToken({ role: "admin", email, fullName: "Administrator" });
     const response = NextResponse.json({
       ok: true,
       role: "admin",
