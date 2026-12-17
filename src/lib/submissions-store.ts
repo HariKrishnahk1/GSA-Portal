@@ -4,8 +4,11 @@ export interface AmbassadorSubmissionRecord {
   ambassador_id: string;
   email: string;
   full_name: string;
-  drive_link: string;
-  gemini_chat_link: string;
+  gemini_plan_2027_link: string;
+  gemini_image_chat_link: string;
+  google_docs_public_link: string;
+  lyria_chat_link: string;
+  lyria_mp3_drive_link: string;
   sheet_synced: boolean;
   sheet_synced_at: string | null;
   sheet_sync_error: string | null;
@@ -14,13 +17,31 @@ export interface AmbassadorSubmissionRecord {
 
 const APP_SETTINGS_PREFIX = "submission:";
 
-function isMissingTableError(error: { message?: string; code?: string } | null | undefined): boolean {
+export function isStep2SubmissionComplete(
+  record: Partial<AmbassadorSubmissionRecord> | null | undefined
+): boolean {
+  if (!record) return false;
+  return Boolean(
+    record.gemini_plan_2027_link?.trim() &&
+      record.gemini_image_chat_link?.trim() &&
+      record.google_docs_public_link?.trim() &&
+      record.lyria_chat_link?.trim() &&
+      record.lyria_mp3_drive_link?.trim()
+  );
+}
+
+function isSchemaFallbackError(error: { message?: string; code?: string } | null | undefined): boolean {
   if (!error) return false;
   const msg = (error.message || "").toLowerCase();
   return (
     error.code === "42P01" ||
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
     error.code === "PGRST205" ||
-    msg.includes("ambassador_submissions")
+    msg.includes("ambassador_submissions") ||
+    msg.includes("gemini_plan_2027_link") ||
+    msg.includes("schema cache") ||
+    msg.includes("column")
   );
 }
 
@@ -35,27 +56,40 @@ export async function getSubmissionForAmbassador(
     .maybeSingle();
 
   if (!error) {
-    return (data as AmbassadorSubmissionRecord | null) || null;
+    const row = data as AmbassadorSubmissionRecord | null;
+    if (isStep2SubmissionComplete(row)) {
+      return row;
+    }
+    // Check fallback if migration 003 columns have not been applied yet
+    const { data: fallback } = await supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", `${APP_SETTINGS_PREFIX}${ambassadorId}`)
+      .maybeSingle();
+
+    const fbRow = (fallback?.value as AmbassadorSubmissionRecord | null) || null;
+    return isStep2SubmissionComplete(fbRow) ? fbRow : null;
   }
 
-  if (!isMissingTableError(error)) {
+  if (!isSchemaFallbackError(error)) {
     throw new Error(`Failed to fetch submission: ${error.message}`);
   }
 
-  // Fallback to app_settings when migration 002 has not been applied yet
   const { data: fallback } = await supabase
     .from("app_settings")
     .select("value")
     .eq("key", `${APP_SETTINGS_PREFIX}${ambassadorId}`)
     .maybeSingle();
 
-  return (fallback?.value as AmbassadorSubmissionRecord | null) || null;
+  const fbRow = (fallback?.value as AmbassadorSubmissionRecord | null) || null;
+  return isStep2SubmissionComplete(fbRow) ? fbRow : null;
 }
 
 export async function getAllSubmissions(): Promise<AmbassadorSubmissionRecord[]> {
   const supabase = getSupabaseAdmin();
+  let primaryRows: AmbassadorSubmissionRecord[] = [];
   try {
-    return await fetchAllRows<AmbassadorSubmissionRecord>((from, to) =>
+    primaryRows = await fetchAllRows<AmbassadorSubmissionRecord>((from, to) =>
       supabase
         .from("ambassador_submissions")
         .select("*")
@@ -64,23 +98,38 @@ export async function getAllSubmissions(): Promise<AmbassadorSubmissionRecord[]>
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
-    if (!isMissingTableError({ message: msg })) {
+    if (!isSchemaFallbackError({ message: msg })) {
       throw new Error(`Failed to load submissions: ${msg}`);
     }
   }
 
-  const fallbackRows = await fetchAllRows<{ key: string; value: AmbassadorSubmissionRecord }>((from, to) =>
-    supabase
-      .from("app_settings")
-      .select("key, value")
-      .like("key", `${APP_SETTINGS_PREFIX}%`)
-      .order("key", { ascending: true })
-      .range(from, to)
+  const byAmbassador = new Map<string, AmbassadorSubmissionRecord>();
+  for (const row of primaryRows) {
+    if (isStep2SubmissionComplete(row)) {
+      byAmbassador.set(row.ambassador_id, row);
+    }
+  }
+
+  const fallbackRows = await fetchAllRows<{ key: string; value: AmbassadorSubmissionRecord }>(
+    (from, to) =>
+      supabase
+        .from("app_settings")
+        .select("key, value")
+        .like("key", `${APP_SETTINGS_PREFIX}%`)
+        .order("key", { ascending: true })
+        .range(from, to)
   );
 
-  return fallbackRows
-    .map((r) => r.value)
-    .filter((v): v is AmbassadorSubmissionRecord => Boolean(v && v.ambassador_id));
+  for (const item of fallbackRows) {
+    const rec = item.value;
+    if (rec && rec.ambassador_id && isStep2SubmissionComplete(rec)) {
+      if (!byAmbassador.has(rec.ambassador_id)) {
+        byAmbassador.set(rec.ambassador_id, rec);
+      }
+    }
+  }
+
+  return Array.from(byAmbassador.values());
 }
 
 export async function upsertSubmissionRecord(
@@ -97,7 +146,7 @@ export async function upsertSubmissionRecord(
     return data as AmbassadorSubmissionRecord;
   }
 
-  if (!isMissingTableError(error)) {
+  if (!isSchemaFallbackError(error)) {
     throw new Error(`Failed to save submission: ${error?.message || "Unknown error"}`);
   }
 

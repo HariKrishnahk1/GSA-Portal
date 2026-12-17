@@ -3,7 +3,10 @@ import { z } from "zod";
 import { getServerSession, verifyCsrfOrigin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getSurveySettings, recordVerifiedSurveySubmission } from "@/lib/surveys";
-import { getSubmissionForAmbassador } from "@/lib/submissions-store";
+import {
+  getSubmissionForAmbassador,
+  isStep2SubmissionComplete,
+} from "@/lib/submissions-store";
 import { checkAmbassadorEligibility } from "@/lib/certificates";
 import { logAuditEvent } from "@/lib/audit";
 
@@ -65,11 +68,11 @@ export async function POST(request: Request) {
     }
 
     const submissionRow = await getSubmissionForAmbassador(session.ambassadorId);
-    if (!submissionRow) {
+    if (!isStep2SubmissionComplete(submissionRow)) {
       return NextResponse.json(
         {
           error:
-            "Submit your Google Drive Image Link and Gemini Chat Link first to unlock the Post Survey.",
+            "Submit all 5 required Step 2 public links (2027 Plan Chat, Image Chat, Public Google Docs, Lyria Chat, and Public Drive MP3) first to unlock the Post Survey.",
         },
         { status: 403 }
       );

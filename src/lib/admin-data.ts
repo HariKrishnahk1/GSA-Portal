@@ -85,8 +85,11 @@ export async function getAdminOverviewData() {
   const submissionByAmb = new Map<
     string,
     {
-      driveLink: string;
-      geminiChatLink: string;
+      geminiPlan2027Link: string;
+      geminiImageChatLink: string;
+      googleDocsPublicLink: string;
+      lyriaChatLink: string;
+      lyriaMp3DriveLink: string;
       sheetSynced: boolean;
       sheetSyncError: string | null;
       submittedAt: string;
@@ -94,8 +97,11 @@ export async function getAdminOverviewData() {
   >();
   for (const s of submissionRows) {
     submissionByAmb.set(s.ambassador_id, {
-      driveLink: s.drive_link,
-      geminiChatLink: s.gemini_chat_link,
+      geminiPlan2027Link: s.gemini_plan_2027_link,
+      geminiImageChatLink: s.gemini_image_chat_link,
+      googleDocsPublicLink: s.google_docs_public_link,
+      lyriaChatLink: s.lyria_chat_link,
+      lyriaMp3DriveLink: s.lyria_mp3_drive_link,
       sheetSynced: Boolean(s.sheet_synced),
       sheetSyncError: s.sheet_sync_error || null,
       submittedAt: s.submitted_at,
@@ -141,8 +147,11 @@ export async function getAdminOverviewData() {
       preSurveyStatus: (preDone ? "completed" : "pending") as "completed" | "pending",
       preSubmittedAt: comp?.preCompletedAt || null,
       preResponseId: comp?.preResponseId || null,
-      driveLink: sub?.driveLink || null,
-      geminiChatLink: sub?.geminiChatLink || null,
+      geminiPlan2027Link: sub?.geminiPlan2027Link || null,
+      geminiImageChatLink: sub?.geminiImageChatLink || null,
+      googleDocsPublicLink: sub?.googleDocsPublicLink || null,
+      lyriaChatLink: sub?.lyriaChatLink || null,
+      lyriaMp3DriveLink: sub?.lyriaMp3DriveLink || null,
       sheetSynced: sub?.sheetSynced ?? false,
       sheetSyncError: sub?.sheetSyncError || null,
       postSurveyStatus: (postDone ? "completed" : "pending") as "completed" | "pending",
@@ -189,7 +198,7 @@ export async function getAdminOverviewData() {
       sheetId: process.env.GOOGLE_SUBMISSIONS_SHEET_ID?.trim() || DEFAULT_SUBMISSIONS_SHEET_ID,
       writeConfigured: await isGoogleSheetWriteConfigured(),
       totalSubmissions: submissionByAmb.size,
-      pendingSheetSync: rows.filter((r) => r.driveLink && !r.sheetSynced).length,
+      pendingSheetSync: rows.filter((r) => r.geminiPlan2027Link && !r.sheetSynced).length,
     },
     certificateConfig,
     auditLogs: auditLogs || [],

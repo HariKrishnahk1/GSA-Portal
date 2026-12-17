@@ -3,7 +3,10 @@ import { getServerSession } from "@/lib/auth";
 import { getPublicPortalMeta, isSupabaseConfigured } from "@/lib/env";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getSurveySettings } from "@/lib/surveys";
-import { getSubmissionForAmbassador } from "@/lib/submissions-store";
+import {
+  getSubmissionForAmbassador,
+  isStep2SubmissionComplete,
+} from "@/lib/submissions-store";
 import { EmbeddedSurveyClient } from "@/components/EmbeddedSurveyClient";
 
 export const dynamic = "force-dynamic";
@@ -53,9 +56,9 @@ export default async function EmbeddedSurveyPage({
     redirect("/");
   }
 
-  const hasSubmission = Boolean(submissionRow);
+  const hasSubmission = isStep2SubmissionComplete(submissionRow);
 
-  // Post Survey requires Admin window open, Pre Survey completed, AND Drive/Gemini links submitted
+  // Post Survey requires Admin window open, Pre Survey completed, AND all 5 Step 2 public links submitted
   if (type === "post" && (!surveySettings.post_survey.is_unlocked || !preCompletion || !hasSubmission)) {
     redirect("/dashboard");
   }

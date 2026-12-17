@@ -11,13 +11,16 @@ import {
   Clock,
   Download,
   ExternalLink,
+  FileText,
   FolderUp,
+  Globe,
   GraduationCap,
-  Link2,
+  Image as ImageIcon,
   Loader2,
   Lock,
   Mail,
   MessageSquare,
+  Music,
   RefreshCw,
   ShieldCheck,
   Unlock,
@@ -46,8 +49,11 @@ export interface AmbassadorDashboardData {
     submission: {
       isUnlocked: boolean;
       status: "pending" | "completed";
-      driveLink: string;
-      geminiChatLink: string;
+      geminiPlan2027Link: string;
+      geminiImageChatLink: string;
+      googleDocsPublicLink: string;
+      lyriaChatLink: string;
+      lyriaMp3DriveLink: string;
       sheetSynced: boolean;
       sheetSyncError: string | null;
       submittedAt: string | null;
@@ -90,12 +96,21 @@ export function AmbassadorDashboardClient({
   const [downloadingCert, setDownloadingCert] = useState(false);
   const [certError, setCertError] = useState<string | null>(null);
 
-  // Step 2 (Drive Link & Gemini Chat) form state
-  const [driveLinkInput, setDriveLinkInput] = useState(
-    initialData.surveys.submission.driveLink || ""
+  // Step 2 (2027 Plan Chat, Image Chat, Public Google Docs, Lyria Chat, Public Drive MP3) form state
+  const [geminiPlan2027Input, setGeminiPlan2027Input] = useState(
+    initialData.surveys.submission.geminiPlan2027Link || ""
   );
-  const [geminiChatInput, setGeminiChatInput] = useState(
-    initialData.surveys.submission.geminiChatLink || ""
+  const [geminiImageChatInput, setGeminiImageChatInput] = useState(
+    initialData.surveys.submission.geminiImageChatLink || ""
+  );
+  const [googleDocsInput, setGoogleDocsInput] = useState(
+    initialData.surveys.submission.googleDocsPublicLink || ""
+  );
+  const [lyriaChatInput, setLyriaChatInput] = useState(
+    initialData.surveys.submission.lyriaChatLink || ""
+  );
+  const [lyriaMp3DriveInput, setLyriaMp3DriveInput] = useState(
+    initialData.surveys.submission.lyriaMp3DriveLink || ""
   );
   const [savingSubmission, setSavingSubmission] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
@@ -112,11 +127,20 @@ export function AmbassadorDashboardClient({
       if (res.ok) {
         const json = (await res.json()) as AmbassadorDashboardData;
         setData(json);
-        if (json.surveys.submission.driveLink) {
-          setDriveLinkInput((prev) => prev || json.surveys.submission.driveLink);
+        if (json.surveys.submission.geminiPlan2027Link) {
+          setGeminiPlan2027Input((prev) => prev || json.surveys.submission.geminiPlan2027Link);
         }
-        if (json.surveys.submission.geminiChatLink) {
-          setGeminiChatInput((prev) => prev || json.surveys.submission.geminiChatLink);
+        if (json.surveys.submission.geminiImageChatLink) {
+          setGeminiImageChatInput((prev) => prev || json.surveys.submission.geminiImageChatLink);
+        }
+        if (json.surveys.submission.googleDocsPublicLink) {
+          setGoogleDocsInput((prev) => prev || json.surveys.submission.googleDocsPublicLink);
+        }
+        if (json.surveys.submission.lyriaChatLink) {
+          setLyriaChatInput((prev) => prev || json.surveys.submission.lyriaChatLink);
+        }
+        if (json.surveys.submission.lyriaMp3DriveLink) {
+          setLyriaMp3DriveInput((prev) => prev || json.surveys.submission.lyriaMp3DriveLink);
         }
       }
     } finally {
@@ -150,8 +174,11 @@ export function AmbassadorDashboardClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          driveLink: driveLinkInput.trim(),
-          geminiChatLink: geminiChatInput.trim(),
+          geminiPlan2027Link: geminiPlan2027Input.trim(),
+          geminiImageChatLink: geminiImageChatInput.trim(),
+          googleDocsPublicLink: googleDocsInput.trim(),
+          lyriaChatLink: lyriaChatInput.trim(),
+          lyriaMp3DriveLink: lyriaMp3DriveInput.trim(),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as {
@@ -165,26 +192,29 @@ export function AmbassadorDashboardClient({
       };
 
       if (!res.ok || !json.ok) {
-        setSubmissionError(json.error || "Failed to save links. Check the URL formats.");
+        setSubmissionError(
+          json.error ||
+            "Submission blocked. Verify every URL and ensure your Google Docs and Drive MP3 are set to Public."
+        );
         return;
       }
 
       if (json.submission?.sheetSynced) {
         setSubmissionMessage(
           json.preCompleted
-            ? "Links saved and updated in the Google Sheet! Post Survey is now unlocked."
-            : "Links saved and updated in the Google Sheet! Complete Pre Survey to unlock Post Survey."
+            ? "Public links verified, saved, and synced to Google Sheet! Post Survey is now unlocked."
+            : "Public links verified, saved, and synced to Google Sheet! Complete Pre Survey to unlock Post Survey."
         );
       } else {
         setSubmissionMessage(
           json.preCompleted
-            ? "Links saved in portal and Post Survey is unlocked."
-            : "Links saved in portal! Complete Pre Survey to unlock Post Survey."
+            ? "Public links verified and saved! Post Survey is now unlocked."
+            : "Public links verified and saved! Complete Pre Survey to unlock Post Survey."
         );
       }
       await refreshDashboard();
     } catch {
-      setSubmissionError("Network error while saving your links.");
+      setSubmissionError("Network error while verifying and saving your links.");
     } finally {
       setSavingSubmission(false);
     }
@@ -362,7 +392,7 @@ export function AmbassadorDashboardClient({
             </div>
           </article>
 
-          {/* STEP 2 - DRIVE IMAGE & GEMINI CHAT SUBMISSION */}
+          {/* STEP 2 - 2027 PLAN, IMAGE CHAT, PUBLIC DOCS, LYRIA CHAT & PUBLIC DRIVE MP3 */}
           <article className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_6px_24px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(26,115,232,0.1)]">
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -377,7 +407,7 @@ export function AmbassadorDashboardClient({
                 ) : surveys.submission.status === "completed" ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#1e8e3e] border border-emerald-200">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Submitted
+                    Verified &amp; Submitted
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 border border-amber-200">
@@ -394,12 +424,13 @@ export function AmbassadorDashboardClient({
                   }`}
                 />
                 <h3 className="text-xl font-bold text-[#202124]">
-                  Drive Image &amp; Gemini Chat Links
+                  2027 Plan &amp; Lyria Public Links
                 </h3>
               </div>
-              <p className="mt-2 text-sm leading-relaxed text-[#5f6368]">
-                Paste your Google Drive image URL and the Gemini chat share link used for your
-                project.
+              <p className="mt-2 text-xs leading-relaxed text-[#5f6368]">
+                Submit all 5 required links below. Your Google Docs file and Google Drive Lyria{" "}
+                <code>.mp3</code> audio must be set to <strong>Public (&ldquo;Anyone with the link&rdquo;)</strong>{" "}
+                to pass verification and move on.
               </p>
 
               {!surveys.submission.isUnlocked ? (
@@ -411,42 +442,128 @@ export function AmbassadorDashboardClient({
                 <form onSubmit={handleSubmitProjectLinks} className="mt-4 space-y-3">
                   <div>
                     <label
-                      htmlFor="drive-link"
+                      htmlFor="gemini-2027-plan-link"
                       className="block text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]"
                     >
-                      Google Drive Image URL
+                      1. Gemini Chat Link (2027 Plan)
                     </label>
+                    <p className="mt-0.5 text-[11px] text-[#5f6368]">
+                      Share the link to your Gemini chat where you planned your 2027.
+                    </p>
                     <div className="relative mt-1">
-                      <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
+                      <MessageSquare className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
                       <input
-                        id="drive-link"
+                        id="gemini-2027-plan-link"
                         type="url"
                         required
-                        value={driveLinkInput}
-                        onChange={(e) => setDriveLinkInput(e.target.value)}
-                        placeholder="https://drive.google.com/file/d/..."
-                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                        value={geminiPlan2027Input}
+                        onChange={(e) => setGeminiPlan2027Input(e.target.value)}
+                        placeholder="https://share.gemini.google/..."
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
                   </div>
 
                   <div>
                     <label
-                      htmlFor="gemini-chat-link"
+                      htmlFor="gemini-image-chat-link"
                       className="block text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]"
                     >
-                      Gemini Chat Link
+                      2. Gemini Chat Link (Image Generation)
                     </label>
+                    <p className="mt-0.5 text-[11px] text-[#5f6368]">
+                      Gemini chat conversation link used for generating your image.
+                    </p>
+                    <div className="relative mt-1">
+                      <ImageIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
+                      <input
+                        id="gemini-image-chat-link"
+                        type="url"
+                        required
+                        value={geminiImageChatInput}
+                        onChange={(e) => setGeminiImageChatInput(e.target.value)}
+                        placeholder="https://share.gemini.google/..."
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="google-docs-public-link"
+                      className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]"
+                    >
+                      <span>3. AI-Generated Google Docs Link</span>
+                      <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-[#1a73e8]">
+                        <Globe className="h-2.5 w-2.5" />
+                        Public Only
+                      </span>
+                    </label>
+                    <p className="mt-0.5 text-[11px] text-[#5f6368]">
+                      Google Docs created from your chat. Must be shared publicly (not Private/Restricted).
+                    </p>
+                    <div className="relative mt-1">
+                      <FileText className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
+                      <input
+                        id="google-docs-public-link"
+                        type="url"
+                        required
+                        value={googleDocsInput}
+                        onChange={(e) => setGoogleDocsInput(e.target.value)}
+                        placeholder="https://docs.google.com/document/d/.../edit?usp=sharing"
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="lyria-chat-link"
+                      className="block text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]"
+                    >
+                      4. Lyria Chat Conversation Link
+                    </label>
+                    <p className="mt-0.5 text-[11px] text-[#5f6368]">
+                      Link to the Lyria conversation where you generated your audio track.
+                    </p>
                     <div className="relative mt-1">
                       <MessageSquare className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
                       <input
-                        id="gemini-chat-link"
+                        id="lyria-chat-link"
                         type="url"
                         required
-                        value={geminiChatInput}
-                        onChange={(e) => setGeminiChatInput(e.target.value)}
-                        placeholder="https://share.gemini.google/..."
-                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                        value={lyriaChatInput}
+                        onChange={(e) => setLyriaChatInput(e.target.value)}
+                        placeholder="https://share.gemini.google/... or https://labs.google/..."
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="lyria-mp3-drive-link"
+                      className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#5f6368]"
+                    >
+                      <span>5. Lyria Audio (.mp3) Google Drive Link</span>
+                      <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-[#1a73e8]">
+                        <Globe className="h-2.5 w-2.5" />
+                        Public .mp3
+                      </span>
+                    </label>
+                    <p className="mt-0.5 text-[11px] text-[#5f6368]">
+                      Upload the <code>.mp3</code> file in Google Drive with General access set to &ldquo;Anyone with the link&rdquo;.
+                    </p>
+                    <div className="relative mt-1">
+                      <Music className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5f6368]" />
+                      <input
+                        id="lyria-mp3-drive-link"
+                        type="url"
+                        required
+                        value={lyriaMp3DriveInput}
+                        onChange={(e) => setLyriaMp3DriveInput(e.target.value)}
+                        placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-[#202124] placeholder:text-slate-400 focus:border-[#1a73e8] focus:outline-none focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
                   </div>
@@ -467,7 +584,7 @@ export function AmbassadorDashboardClient({
 
                   {surveys.submission.status === "completed" && surveys.submission.submittedAt && (
                     <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[11px] text-emerald-900">
-                      <strong>Saved:</strong> {formatDateTime(surveys.submission.submittedAt)}
+                      <strong>Verified &amp; Saved:</strong> {formatDateTime(surveys.submission.submittedAt)}
                       {" • "}
                       <span className="font-semibold text-[#1e8e3e]">
                         {surveys.submission.sheetSynced
@@ -485,12 +602,12 @@ export function AmbassadorDashboardClient({
                     {savingSubmission ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Saving...
+                        Verifying Public Access &amp; Saving...
                       </>
                     ) : surveys.submission.status === "completed" ? (
-                      "Update Links"
+                      "Verify & Update Links"
                     ) : (
-                      "Save & Submit Links"
+                      "Verify & Submit Public Links"
                     )}
                   </button>
                 </form>
@@ -545,9 +662,9 @@ export function AmbassadorDashboardClient({
                 <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-[#5f6368]">
                   {surveys.preSurvey.status !== "completed"
                     ? "Complete and submit the Pre Survey (Step 1) first."
-                    : surveys.submission.status !== "completed"
-                      ? "Submit your Drive Image Link and Gemini Chat Link in Step 2 to unlock the Post Survey."
-                      : "Locked by administrator. This survey will open once the feedback window is unlocked."}
+                      : surveys.submission.status !== "completed"
+                        ? "Submit all 5 verified public links in Step 2 (2027 Plan Chat, Image Chat, Public Google Docs, Lyria Chat, and Public Drive MP3) to unlock the Post Survey."
+                        : "Locked by administrator. This survey will open once the feedback window is unlocked."}
                 </div>
               )}
 

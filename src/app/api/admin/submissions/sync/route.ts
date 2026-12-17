@@ -19,8 +19,11 @@ export async function POST(request: Request) {
     const res = await syncSubmissionToGoogleSheet({
       email: row.email,
       fullName: row.full_name,
-      driveLink: row.drive_link,
-      geminiChatLink: row.gemini_chat_link,
+      geminiPlan2027Link: row.gemini_plan_2027_link,
+      geminiImageChatLink: row.gemini_image_chat_link,
+      googleDocsPublicLink: row.google_docs_public_link,
+      lyriaChatLink: row.lyria_chat_link,
+      lyriaMp3DriveLink: row.lyria_mp3_drive_link,
     });
 
     if (res.synced) {

@@ -40,8 +40,11 @@ interface AdminAmbassadorRow {
   preSurveyStatus: "completed" | "pending";
   preSubmittedAt: string | null;
   preResponseId: string | null;
-  driveLink: string | null;
-  geminiChatLink: string | null;
+  geminiPlan2027Link: string | null;
+  geminiImageChatLink: string | null;
+  googleDocsPublicLink: string | null;
+  lyriaChatLink: string | null;
+  lyriaMp3DriveLink: string | null;
   sheetSynced: boolean;
   sheetSyncError: string | null;
   postSurveyStatus: "completed" | "pending";
@@ -176,7 +179,7 @@ export function AdminDashboardClient({
   const handleResetAll = async () => {
     if (
       !window.confirm(
-        "Reset all logs, survey completions, Drive/Gemini link submissions, and issued certificates to start fresh from Step 1?\n\n(Your ambassador roster, survey URLs, and uploaded certificate template will be preserved.)"
+        "Reset all logs, survey completions, Step 2 public link submissions, and issued certificates to start fresh from Step 1?\n\n(Your ambassador roster, survey URLs, and uploaded certificate template will be preserved.)"
       )
     ) {
       return;
@@ -818,8 +821,7 @@ export function AdminDashboardClient({
                       <th className="py-3 pr-4 font-semibold">College</th>
                       <th className="py-3 pr-4 font-semibold">Department</th>
                       <th className="py-3 pr-4 font-semibold">Pre Survey</th>
-                      <th className="py-3 pr-4 font-semibold">Drive Link</th>
-                      <th className="py-3 pr-4 font-semibold">Gemini Chat</th>
+                      <th className="py-3 pr-4 font-semibold">Step 2 Public Links</th>
                       <th className="py-3 pr-4 font-semibold">Post Survey</th>
                       <th className="py-3 font-semibold">Certificate</th>
                     </tr>
@@ -827,7 +829,7 @@ export function AdminDashboardClient({
                   <tbody className="divide-y divide-slate-100">
                     {filteredAmbassadors.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="py-8 text-center text-[#5f6368]">
+                        <td colSpan={9} className="py-8 text-center text-[#5f6368]">
                           No ambassadors match your current filters.
                         </td>
                       </tr>
@@ -855,29 +857,57 @@ export function AdminDashboardClient({
                             )}
                           </td>
                           <td className="py-3 pr-4">
-                            {amb.driveLink ? (
-                              <a
-                                href={amb.driveLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-semibold text-[#1a73e8] hover:underline"
-                              >
-                                View Drive
-                              </a>
-                            ) : (
-                              <span className="text-slate-400">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 pr-4">
-                            {amb.geminiChatLink ? (
-                              <a
-                                href={amb.geminiChatLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-semibold text-[#1a73e8] hover:underline"
-                              >
-                                View Chat
-                              </a>
+                            {amb.geminiPlan2027Link ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                <a
+                                  href={amb.geminiPlan2027Link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1a73e8] hover:underline"
+                                >
+                                  2027 Chat
+                                </a>
+                                {amb.geminiImageChatLink && (
+                                  <a
+                                    href={amb.geminiImageChatLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1a73e8] hover:underline"
+                                  >
+                                    Image Chat
+                                  </a>
+                                )}
+                                {amb.googleDocsPublicLink && (
+                                  <a
+                                    href={amb.googleDocsPublicLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#1e8e3e] hover:underline"
+                                  >
+                                    Docs
+                                  </a>
+                                )}
+                                {amb.lyriaChatLink && (
+                                  <a
+                                    href={amb.lyriaChatLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded-md bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700 hover:underline"
+                                  >
+                                    Lyria Chat
+                                  </a>
+                                )}
+                                {amb.lyriaMp3DriveLink && (
+                                  <a
+                                    href={amb.lyriaMp3DriveLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:underline"
+                                  >
+                                    MP3 Drive
+                                  </a>
+                                )}
+                              </div>
                             ) : (
                               <span className="text-slate-400">—</span>
                             )}
@@ -1190,11 +1220,12 @@ export function AdminDashboardClient({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-bold text-[#202124]">
-                      Drive Link &amp; Gemini Chat Submissions ({data.submissionsSheet.totalSubmissions})
+                      Step 2 Public Link Submissions ({data.submissionsSheet.totalSubmissions})
                     </h3>
                     <p className="text-xs text-[#5f6368]">
-                      All submitted Drive &amp; Gemini links are stored in the portal and included
-                      in your Excel exports.
+                      All 5 verified Step 2 links (2027 Plan Chat, Image Chat, Public Google Docs,
+                      Lyria Chat, and Public Drive MP3) are stored in the portal and included in your
+                      Excel exports.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

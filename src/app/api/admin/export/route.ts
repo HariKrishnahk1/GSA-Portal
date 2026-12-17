@@ -64,11 +64,23 @@ export async function GET(request: Request) {
     compMap.set(c.ambassador_id, entry);
   }
 
-  const subMap = new Map<string, { driveLink: string; geminiChatLink: string }>();
+  const subMap = new Map<
+    string,
+    {
+      geminiPlan2027Link: string;
+      geminiImageChatLink: string;
+      googleDocsPublicLink: string;
+      lyriaChatLink: string;
+      lyriaMp3DriveLink: string;
+    }
+  >();
   for (const s of submissionRows) {
     subMap.set(s.ambassador_id, {
-      driveLink: s.drive_link || "",
-      geminiChatLink: s.gemini_chat_link || "",
+      geminiPlan2027Link: s.gemini_plan_2027_link || "",
+      geminiImageChatLink: s.gemini_image_chat_link || "",
+      googleDocsPublicLink: s.google_docs_public_link || "",
+      lyriaChatLink: s.lyria_chat_link || "",
+      lyriaMp3DriveLink: s.lyria_mp3_drive_link || "",
     });
   }
 
@@ -96,8 +108,11 @@ export async function GET(request: Request) {
       { header: "Pre Survey Status", key: "preStatus", width: 18 },
       { header: "Pre Survey Submitted At", key: "preAt", width: 24 },
       { header: "Pre Response ID", key: "preResp", width: 28 },
-      { header: "Drive Link", key: "driveLink", width: 42 },
-      { header: "Gemini Chat", key: "geminiChat", width: 42 },
+      { header: "Gemini 2027 Plan Chat", key: "geminiPlan2027Link", width: 42 },
+      { header: "Gemini Image Chat", key: "geminiImageChatLink", width: 42 },
+      { header: "Public Google Docs", key: "googleDocsPublicLink", width: 42 },
+      { header: "Lyria Chat Link", key: "lyriaChatLink", width: 42 },
+      { header: "Lyria MP3 Drive Link", key: "lyriaMp3DriveLink", width: 42 },
       { header: "Post Survey Status", key: "postStatus", width: 18 },
       { header: "Post Survey Submitted At", key: "postAt", width: 24 },
       { header: "Post Response ID", key: "postResp", width: 28 },
@@ -112,8 +127,11 @@ export async function GET(request: Request) {
       { header: "College Name", key: "college", width: 28 },
       { header: "Department", key: "department", width: 20 },
       { header: "Pre Survey Status", key: "preStatus", width: 18 },
-      { header: "Drive Link", key: "driveLink", width: 42 },
-      { header: "Gemini Chat", key: "geminiChat", width: 42 },
+      { header: "Gemini 2027 Plan Chat", key: "geminiPlan2027Link", width: 42 },
+      { header: "Gemini Image Chat", key: "geminiImageChatLink", width: 42 },
+      { header: "Public Google Docs", key: "googleDocsPublicLink", width: 42 },
+      { header: "Lyria Chat Link", key: "lyriaChatLink", width: 42 },
+      { header: "Lyria MP3 Drive Link", key: "lyriaMp3DriveLink", width: 42 },
       { header: "Post Survey Status", key: "postStatus", width: 18 },
       { header: "Certificate Status", key: "certStatus", width: 20 },
       { header: "Certificate ID", key: "certId", width: 22 },
@@ -139,8 +157,11 @@ export async function GET(request: Request) {
       preStatus: preDone ? "Completed" : "Pending",
       preAt: comp?.preAt || "",
       preResp: comp?.preResp || "",
-      driveLink: sub?.driveLink || "",
-      geminiChat: sub?.geminiChatLink || "",
+      geminiPlan2027Link: sub?.geminiPlan2027Link || "",
+      geminiImageChatLink: sub?.geminiImageChatLink || "",
+      googleDocsPublicLink: sub?.googleDocsPublicLink || "",
+      lyriaChatLink: sub?.lyriaChatLink || "",
+      lyriaMp3DriveLink: sub?.lyriaMp3DriveLink || "",
       postStatus: postDone ? "Completed" : "Pending",
       postAt: comp?.postAt || "",
       postResp: comp?.postResp || "",

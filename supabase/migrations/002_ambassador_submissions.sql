@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration 002: Ambassador Drive Image & Gemini Chat Link Submissions
+-- Migration 002: Ambassador Step 2 Public Link Submissions
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS public.ambassador_submissions (
@@ -7,8 +7,11 @@ CREATE TABLE IF NOT EXISTS public.ambassador_submissions (
   ambassador_id UUID NOT NULL UNIQUE REFERENCES public.ambassadors(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
   full_name TEXT NOT NULL,
-  drive_link TEXT NOT NULL,
-  gemini_chat_link TEXT NOT NULL,
+  gemini_plan_2027_link TEXT NOT NULL,
+  gemini_image_chat_link TEXT NOT NULL,
+  google_docs_public_link TEXT NOT NULL,
+  lyria_chat_link TEXT NOT NULL,
+  lyria_mp3_drive_link TEXT NOT NULL,
   sheet_synced BOOLEAN NOT NULL DEFAULT FALSE,
   sheet_synced_at TIMESTAMPTZ,
   sheet_sync_error TEXT,

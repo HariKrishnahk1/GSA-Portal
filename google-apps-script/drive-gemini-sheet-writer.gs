@@ -30,8 +30,11 @@ function doPost(e) {
 
     var targetEmail = String(body.email || "").trim().toLowerCase();
     var targetName = normalizeText_(body.fullName || "");
-    var driveLink = String(body.driveLink || "").trim();
-    var geminiChatLink = String(body.geminiChatLink || "").trim();
+    var geminiPlan2027Link = String(body.geminiPlan2027Link || "").trim();
+    var geminiImageChatLink = String(body.geminiImageChatLink || "").trim();
+    var googleDocsPublicLink = String(body.googleDocsPublicLink || "").trim();
+    var lyriaChatLink = String(body.lyriaChatLink || "").trim();
+    var lyriaMp3DriveLink = String(body.lyriaMp3DriveLink || "").trim();
 
     if (!targetEmail && !targetName) {
       return jsonOut_({ ok: false, error: "Email or Full Name is required." });
@@ -50,13 +53,16 @@ function doPost(e) {
 
     var nameCol = findColIndex_(headers, ["name", "full name", "ambassador name"]);
     var emailCol = findColIndex_(headers, ["mail id", "email id", "email", "email address"]);
-    var driveCol = findColIndex_(headers, ["drive link", "drive url", "image drive link"]);
-    var geminiCol = findColIndex_(headers, ["gemini chat", "gemini chat link", "chat link"]);
+    var plan2027Col = findColIndex_(headers, ["gemini 2027 plan", "gemini 2027 plan chat", "2027 plan chat", "gemini chat 2027", "gemini chat", "gemini chat link"]);
+    var imageChatCol = findColIndex_(headers, ["gemini image chat", "image generation chat", "image chat link"]);
+    var docsCol = findColIndex_(headers, ["google docs", "google docs link", "public google docs", "ai google docs", "docs link"]);
+    var lyriaChatCol = findColIndex_(headers, ["lyria chat", "lyria chat link", "lyria conversation"]);
+    var lyriaMp3Col = findColIndex_(headers, ["lyria mp3 drive link", "lyria mp3 link", "lyria drive link", "mp3 drive link", "drive link", "drive url"]);
 
-    if (driveCol === -1 || geminiCol === -1) {
+    if (plan2027Col === -1 && imageChatCol === -1 && docsCol === -1 && lyriaChatCol === -1 && lyriaMp3Col === -1) {
       return jsonOut_({
         ok: false,
-        error: 'Could not find "Drive Link" and "Gemini Chat" columns in sheet headers.'
+        error: 'Could not find Step 2 link columns (e.g. "Gemini 2027 Plan", "Gemini Image Chat", "Google Docs Link", "Lyria Chat", "Lyria MP3 Drive Link") in sheet headers.'
       });
     }
 
@@ -91,8 +97,11 @@ function doPost(e) {
       });
     }
 
-    sheet.getRange(matchedRowIndex, driveCol + 1).setValue(driveLink);
-    sheet.getRange(matchedRowIndex, geminiCol + 1).setValue(geminiChatLink);
+    if (plan2027Col !== -1) sheet.getRange(matchedRowIndex, plan2027Col + 1).setValue(geminiPlan2027Link);
+    if (imageChatCol !== -1) sheet.getRange(matchedRowIndex, imageChatCol + 1).setValue(geminiImageChatLink);
+    if (docsCol !== -1) sheet.getRange(matchedRowIndex, docsCol + 1).setValue(googleDocsPublicLink);
+    if (lyriaChatCol !== -1) sheet.getRange(matchedRowIndex, lyriaChatCol + 1).setValue(lyriaChatLink);
+    if (lyriaMp3Col !== -1) sheet.getRange(matchedRowIndex, lyriaMp3Col + 1).setValue(lyriaMp3DriveLink);
 
     return jsonOut_({
       ok: true,

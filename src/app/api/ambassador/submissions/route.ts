@@ -7,15 +7,40 @@ import { checkAmbassadorEligibility } from "@/lib/certificates";
 import {
   isGoogleSheetWriteConfigured,
   isValidGeminiChatUrl,
-  isValidGoogleDriveUrl,
+  isValidLyriaChatUrl,
   syncSubmissionToGoogleSheet,
+  verifyPublicGoogleDoc,
+  verifyPublicGoogleDriveMp3,
 } from "@/lib/google-sheet-writer";
 import { upsertSubmissionRecord } from "@/lib/submissions-store";
 import { logAuditEvent } from "@/lib/audit";
 
 const submissionSchema = z.object({
-  driveLink: z.string().trim().min(10, "Google Drive image URL is required.").max(1000),
-  geminiChatLink: z.string().trim().min(10, "Gemini chat URL is required.").max(1000),
+  geminiPlan2027Link: z
+    .string()
+    .trim()
+    .min(10, "Gemini chat link for your 2027 plan is required.")
+    .max(1000),
+  geminiImageChatLink: z
+    .string()
+    .trim()
+    .min(10, "Gemini chat link for image generation is required.")
+    .max(1000),
+  googleDocsPublicLink: z
+    .string()
+    .trim()
+    .min(10, "Public AI-generated Google Docs link is required.")
+    .max(1000),
+  lyriaChatLink: z
+    .string()
+    .trim()
+    .min(10, "Lyria chat conversation link is required.")
+    .max(1000),
+  lyriaMp3DriveLink: z
+    .string()
+    .trim()
+    .min(10, "Public Google Drive link for the Lyria .mp3 file is required.")
+    .max(1000),
 });
 
 export async function POST(request: Request) {
@@ -47,24 +72,60 @@ export async function POST(request: Request) {
     );
   }
 
-  const { driveLink, geminiChatLink } = parsed.data;
+  const {
+    geminiPlan2027Link,
+    geminiImageChatLink,
+    googleDocsPublicLink,
+    lyriaChatLink,
+    lyriaMp3DriveLink,
+  } = parsed.data;
 
-  if (!isValidGoogleDriveUrl(driveLink)) {
+  if (!isValidGeminiChatUrl(geminiPlan2027Link)) {
     return NextResponse.json(
       {
         error:
-          "Please enter a valid Google Drive URL starting with https://drive.google.com/ or https://docs.google.com/.",
+          "Please enter a valid Gemini chat share URL for your 2027 plan (for example https://share.gemini.google/... or https://gemini.google.com/share/...).",
       },
       { status: 400 }
     );
   }
 
-  if (!isValidGeminiChatUrl(geminiChatLink)) {
+  if (!isValidGeminiChatUrl(geminiImageChatLink)) {
     return NextResponse.json(
       {
         error:
-          "Please enter a valid Gemini chat share URL (for example https://share.gemini.google/... or https://gemini.google.com/...).",
+          "Please enter a valid Gemini chat conversation URL for image generation (for example https://share.gemini.google/... or https://gemini.google.com/share/...).",
       },
+      { status: 400 }
+    );
+  }
+
+  if (!isValidLyriaChatUrl(lyriaChatLink)) {
+    return NextResponse.json(
+      {
+        error:
+          "Please enter a valid Lyria chat conversation URL (for example https://share.gemini.google/..., https://gemini.google.com/..., or https://labs.google/...).",
+      },
+      { status: 400 }
+    );
+  }
+
+  // Run public accessibility checks on Google Docs and Google Drive MP3 in parallel
+  const [docsCheck, mp3Check] = await Promise.all([
+    verifyPublicGoogleDoc(googleDocsPublicLink),
+    verifyPublicGoogleDriveMp3(lyriaMp3DriveLink),
+  ]);
+
+  if (!docsCheck.ok) {
+    return NextResponse.json(
+      { error: docsCheck.error || "Google Docs link must be shared in Public format." },
+      { status: 400 }
+    );
+  }
+
+  if (!mp3Check.ok) {
+    return NextResponse.json(
+      { error: mp3Check.error || "Google Drive Lyria .mp3 file must be shared in Public format." },
       { status: 400 }
     );
   }
@@ -89,8 +150,11 @@ export async function POST(request: Request) {
     ? await syncSubmissionToGoogleSheet({
         email: ambassador.email,
         fullName: ambassador.full_name,
-        driveLink,
-        geminiChatLink,
+        geminiPlan2027Link,
+        geminiImageChatLink,
+        googleDocsPublicLink,
+        lyriaChatLink,
+        lyriaMp3DriveLink,
       })
     : { synced: false };
 
@@ -99,8 +163,11 @@ export async function POST(request: Request) {
     ambassador_id: ambassador.id,
     email: ambassador.email,
     full_name: ambassador.full_name,
-    drive_link: driveLink,
-    gemini_chat_link: geminiChatLink,
+    gemini_plan_2027_link: geminiPlan2027Link,
+    gemini_image_chat_link: geminiImageChatLink,
+    google_docs_public_link: googleDocsPublicLink,
+    lyria_chat_link: lyriaChatLink,
+    lyria_mp3_drive_link: lyriaMp3DriveLink,
     sheet_synced: sheetResult.synced,
     sheet_synced_at: sheetResult.synced ? nowIso : null,
     sheet_sync_error: sheetResult.synced ? null : sheetResult.error || null,
@@ -118,8 +185,11 @@ export async function POST(request: Request) {
     ok: true,
     preCompleted,
     submission: {
-      driveLink: saved.drive_link,
-      geminiChatLink: saved.gemini_chat_link,
+      geminiPlan2027Link: saved.gemini_plan_2027_link,
+      geminiImageChatLink: saved.gemini_image_chat_link,
+      googleDocsPublicLink: saved.google_docs_public_link,
+      lyriaChatLink: saved.lyria_chat_link,
+      lyriaMp3DriveLink: saved.lyria_mp3_drive_link,
       sheetSynced: saved.sheet_synced,
       sheetSyncError: saved.sheet_sync_error,
       submittedAt: saved.submitted_at,

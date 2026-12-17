@@ -2,7 +2,10 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { normalizeEmail, isValidEmail } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { getPublicPortalMeta } from "@/lib/env";
-import { getSubmissionForAmbassador } from "@/lib/submissions-store";
+import {
+  getSubmissionForAmbassador,
+  isStep2SubmissionComplete,
+} from "@/lib/submissions-store";
 import type { SurveySettingRecord, SurveyType } from "@/types";
 
 export const DEFAULT_PRE_SURVEY_URL = "https://producttrialsurvey.geministudentambassador.com/";
@@ -99,7 +102,7 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
   );
 
   const preDone = Boolean(preCompletion);
-  const submissionDone = Boolean(submissionRow);
+  const submissionDone = isStep2SubmissionComplete(submissionRow);
   const postDone = Boolean(postCompletion);
   const portalMeta = getPublicPortalMeta();
 
@@ -124,8 +127,11 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
       submission: {
         isUnlocked: true,
         status: (submissionDone ? "completed" : "pending") as "completed" | "pending",
-        driveLink: submissionRow?.drive_link || "",
-        geminiChatLink: submissionRow?.gemini_chat_link || "",
+        geminiPlan2027Link: submissionRow?.gemini_plan_2027_link || "",
+        geminiImageChatLink: submissionRow?.gemini_image_chat_link || "",
+        googleDocsPublicLink: submissionRow?.google_docs_public_link || "",
+        lyriaChatLink: submissionRow?.lyria_chat_link || "",
+        lyriaMp3DriveLink: submissionRow?.lyria_mp3_drive_link || "",
         sheetSynced: Boolean(submissionRow?.sheet_synced),
         sheetSyncError: submissionRow?.sheet_sync_error || null,
         submittedAt: submissionRow?.submitted_at || null,

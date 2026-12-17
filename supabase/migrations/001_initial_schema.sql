@@ -159,14 +159,17 @@ CREATE POLICY "Deny public access on audit_logs" ON public.audit_logs FOR ALL TO
 DROP POLICY IF EXISTS "Deny public access on app_settings" ON public.app_settings;
 CREATE POLICY "Deny public access on app_settings" ON public.app_settings FOR ALL TO anon, authenticated USING (false);
 
--- 8. Ambassador Drive Link & Gemini Chat Submissions
+-- 8. Ambassador Step 2 Public Link Submissions
 CREATE TABLE IF NOT EXISTS public.ambassador_submissions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   ambassador_id UUID NOT NULL UNIQUE REFERENCES public.ambassadors(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
   full_name TEXT NOT NULL,
-  drive_link TEXT NOT NULL,
-  gemini_chat_link TEXT NOT NULL,
+  gemini_plan_2027_link TEXT NOT NULL,
+  gemini_image_chat_link TEXT NOT NULL,
+  google_docs_public_link TEXT NOT NULL,
+  lyria_chat_link TEXT NOT NULL,
+  lyria_mp3_drive_link TEXT NOT NULL,
   sheet_synced BOOLEAN NOT NULL DEFAULT FALSE,
   sheet_synced_at TIMESTAMPTZ,
   sheet_sync_error TEXT,

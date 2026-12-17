@@ -354,13 +354,24 @@ describe("API routes security and business logic", () => {
     expect(preJson.ok).toBe(true);
     expect(preJson.recorded).toBe(true);
 
-    // Once pre_survey is completed, post_survey submission succeeds and unlocks certificate
+    // Once pre_survey + all 5 Step 2 public links are completed, post_survey submission succeeds and unlocks certificate
     mockSupabase.from.mockImplementation((table: string) => {
       if (table === "ambassador_submissions") {
         return {
           select: () => ({
             eq: () => ({
-              maybeSingle: vi.fn().mockResolvedValue({ data: { id: "sub1" }, error: null }),
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: "sub1",
+                  ambassador_id: "33333333-3333-3333-3333-333333333333",
+                  gemini_plan_2027_link: "https://share.gemini.google/plan2027",
+                  gemini_image_chat_link: "https://share.gemini.google/imgchat",
+                  google_docs_public_link: "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit",
+                  lyria_chat_link: "https://share.gemini.google/lyriachat",
+                  lyria_mp3_drive_link: "https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa/view",
+                },
+                error: null,
+              }),
             }),
           }),
         };
@@ -490,7 +501,7 @@ describe("API routes security and business logic", () => {
     expect(deleteCompletionsEq).toHaveBeenCalledWith("survey_type", "pre_survey");
   });
 
-  it("validates Google Drive & Gemini URLs, allows submission anytime, and syncs to Google Sheet", async () => {
+  it("validates Step 2 links, rejects private Docs/Drive MP3, allows public files, and syncs to Google Sheet", async () => {
     const token = createSessionToken({
       role: "ambassador",
       email: "akilrmhss@gmail.com",
@@ -502,90 +513,197 @@ describe("API routes security and business logic", () => {
       get: () => ({ value: token }),
     } as unknown as Awaited<ReturnType<typeof cookies>>);
 
-    const badDrive = await submissionsPost(
-      new Request("http://localhost:3000/api/ambassador/submissions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
-        body: JSON.stringify({
-          driveLink: "https://example.com/not-drive.png",
-          geminiChatLink: "https://gemini.google.com/share/abc123",
-        }),
-      })
-    );
-    expect(badDrive.status).toBe(400);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
 
-    // Works even before Pre Survey is completed
-    mockCheckEligibility.mockResolvedValue({
-      eligible: false,
-      preCompletedAt: null,
-      postCompletedAt: null,
-    });
-    mockSyncToSheet.mockResolvedValue({ synced: true, updatedRow: 2 });
+    try {
+      // 1. Rejects non-Google Docs URL
+      const badDocHost = await submissionsPost(
+        new Request("http://localhost:3000/api/ambassador/submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+          body: JSON.stringify({
+            geminiPlan2027Link: "https://share.gemini.google/plan2027",
+            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            googleDocsPublicLink: "https://example.com/private.docx",
+            lyriaChatLink: "https://share.gemini.google/lyriachat",
+            lyriaMp3DriveLink: "https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa/view",
+          }),
+        })
+      );
+      expect(badDocHost.status).toBe(400);
 
-    mockSupabase.from.mockImplementation((table: string) => {
-      if (table === "ambassadors") {
-        return {
-          select: () => ({
-            eq: () => ({
+      // 2. Rejects Private Google Docs redirecting to accounts.google.com
+      fetchSpy.mockImplementation(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("docs.google.com")) {
+          return new Response("", {
+            status: 302,
+            headers: { location: "https://accounts.google.com/v3/signin/identifier" },
+          });
+        }
+        return new Response("", {
+          status: 200,
+          headers: {
+            "content-type": "audio/mpeg",
+            "content-disposition": 'attachment; filename="lyria-song.mp3"',
+          },
+        });
+      });
+
+      const privateDoc = await submissionsPost(
+        new Request("http://localhost:3000/api/ambassador/submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+          body: JSON.stringify({
+            geminiPlan2027Link: "https://share.gemini.google/plan2027",
+            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            googleDocsPublicLink: "https://docs.google.com/document/d/1PrivateDocId12345/edit",
+            lyriaChatLink: "https://share.gemini.google/lyriachat",
+            lyriaMp3DriveLink: "https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa/view",
+          }),
+        })
+      );
+      expect(privateDoc.status).toBe(400);
+      expect((await privateDoc.json()).error).toContain("Private/Restricted");
+
+      // 3. Rejects Private Google Drive MP3
+      fetchSpy.mockImplementation(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("docs.google.com")) {
+          return new Response("<html><title>2027 Plan - Google Docs</title></html>", {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          });
+        }
+        return new Response("", { status: 403 });
+      });
+
+      const privateMp3 = await submissionsPost(
+        new Request("http://localhost:3000/api/ambassador/submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+          body: JSON.stringify({
+            geminiPlan2027Link: "https://share.gemini.google/plan2027",
+            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            googleDocsPublicLink: "https://docs.google.com/document/d/1PublicDocId12345/edit",
+            lyriaChatLink: "https://share.gemini.google/lyriachat",
+            lyriaMp3DriveLink: "https://drive.google.com/file/d/1PrivateMp3Id12345/view",
+          }),
+        })
+      );
+      expect(privateMp3.status).toBe(400);
+      expect((await privateMp3.json()).error).toContain("Private/Restricted");
+
+      // 4. Accepts Public Google Docs + Public Drive .mp3 even before Pre Survey is completed
+      fetchSpy.mockImplementation(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("docs.google.com")) {
+          return new Response("<html><title>2027 Plan - Google Docs</title></html>", {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          });
+        }
+        if (url.includes("/uc?export=download")) {
+          return new Response("ID3", {
+            status: 200,
+            headers: {
+              "content-type": "audio/mpeg",
+              "content-disposition": 'attachment; filename="my-lyria-track.mp3"',
+            },
+          });
+        }
+        return new Response("<html><title>my-lyria-track.mp3 - Google Drive</title></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      });
+
+      mockCheckEligibility.mockResolvedValue({
+        eligible: false,
+        preCompletedAt: null,
+        postCompletedAt: null,
+      });
+      mockSyncToSheet.mockResolvedValue({ synced: true, updatedRow: 2 });
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === "ambassadors") {
+          return {
+            select: () => ({
               eq: () => ({
-                maybeSingle: vi.fn().mockResolvedValue({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: "33333333-3333-3333-3333-333333333333",
+                      email: "akilrmhss@gmail.com",
+                      full_name: "Akil S",
+                      is_active: true,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "ambassador_submissions") {
+          return {
+            upsert: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
                   data: {
-                    id: "33333333-3333-3333-3333-333333333333",
-                    email: "akilrmhss@gmail.com",
-                    full_name: "Akil S",
-                    is_active: true,
+                    gemini_plan_2027_link: "https://share.gemini.google/plan2027",
+                    gemini_image_chat_link: "https://share.gemini.google/imgchat",
+                    google_docs_public_link: "https://docs.google.com/document/d/1PublicDocId12345/edit",
+                    lyria_chat_link: "https://share.gemini.google/lyriachat",
+                    lyria_mp3_drive_link: "https://drive.google.com/file/d/1PublicMp3Id12345/view",
+                    sheet_synced: true,
+                    sheet_sync_error: null,
+                    submitted_at: "2026-12-17T10:00:00.000Z",
                   },
                   error: null,
                 }),
               }),
             }),
-          }),
-        };
-      }
-      if (table === "ambassador_submissions") {
-        return {
-          upsert: () => ({
-            select: () => ({
-              single: vi.fn().mockResolvedValue({
-                data: {
-                  drive_link: "https://drive.google.com/file/d/12345/view",
-                  gemini_chat_link: "https://share.gemini.google/xEqH13njPWhH",
-                  sheet_synced: true,
-                  sheet_sync_error: null,
-                  submitted_at: "2026-11-29T08:00:00.000Z",
-                },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      return {};
-    });
+          };
+        }
+        return {};
+      });
 
-    const ok = await submissionsPost(
-      new Request("http://localhost:3000/api/ambassador/submissions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
-        body: JSON.stringify({
-          driveLink: "https://drive.google.com/file/d/12345/view",
-          geminiChatLink: "https://share.gemini.google/xEqH13njPWhH",
-        }),
-      })
-    );
-    expect(ok.status).toBe(200);
-    const okJson = (await ok.json()) as {
-      ok: boolean;
-      submission: { sheetSynced: boolean };
-    };
-    expect(okJson.ok).toBe(true);
-    expect(okJson.submission.sheetSynced).toBe(true);
-    expect(mockSyncToSheet).toHaveBeenCalledWith({
-      email: "akilrmhss@gmail.com",
-      fullName: "Akil S",
-      driveLink: "https://drive.google.com/file/d/12345/view",
-      geminiChatLink: "https://share.gemini.google/xEqH13njPWhH",
-    });
+      const ok = await submissionsPost(
+        new Request("http://localhost:3000/api/ambassador/submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+          body: JSON.stringify({
+            geminiPlan2027Link: "https://share.gemini.google/plan2027",
+            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            googleDocsPublicLink: "https://docs.google.com/document/d/1PublicDocId12345/edit",
+            lyriaChatLink: "https://share.gemini.google/lyriachat",
+            lyriaMp3DriveLink: "https://drive.google.com/file/d/1PublicMp3Id12345/view",
+          }),
+        })
+      );
+      expect(ok.status).toBe(200);
+      const okJson = (await ok.json()) as {
+        ok: boolean;
+        submission: { sheetSynced: boolean; googleDocsPublicLink: string };
+      };
+      expect(okJson.ok).toBe(true);
+      expect(okJson.submission.sheetSynced).toBe(true);
+      expect(okJson.submission.googleDocsPublicLink).toBe(
+        "https://docs.google.com/document/d/1PublicDocId12345/edit"
+      );
+      expect(mockSyncToSheet).toHaveBeenCalledWith({
+        email: "akilrmhss@gmail.com",
+        fullName: "Akil S",
+        geminiPlan2027Link: "https://share.gemini.google/plan2027",
+        geminiImageChatLink: "https://share.gemini.google/imgchat",
+        googleDocsPublicLink: "https://docs.google.com/document/d/1PublicDocId12345/edit",
+        lyriaChatLink: "https://share.gemini.google/lyriachat",
+        lyriaMp3DriveLink: "https://drive.google.com/file/d/1PublicMp3Id12345/view",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("blocks non-admins from admin reset and clears logs and progress for admin", async () => {

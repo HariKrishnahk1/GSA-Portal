@@ -56,35 +56,12 @@ export async function saveSheetWriterConfig(params: {
   }
 }
 
-export function isValidGoogleDriveUrl(rawUrl: string): boolean {
-  try {
-    const u = new URL(rawUrl.trim());
-    if (u.protocol !== "https:") return false;
-    const host = u.hostname.toLowerCase();
-    return host === "drive.google.com" || host === "docs.google.com";
-  } catch {
-    return false;
-  }
-}
-
-export function isValidGeminiChatUrl(rawUrl: string): boolean {
-  try {
-    const u = new URL(rawUrl.trim());
-    if (u.protocol !== "https:") return false;
-    const host = u.hostname.toLowerCase();
-    return (
-      host === "share.gemini.google" ||
-      host.endsWith(".gemini.google") ||
-      host === "gemini.google.com" ||
-      host.endsWith(".gemini.google.com") ||
-      host === "g.co" ||
-      host === "aistudio.google.com" ||
-      host === "bard.google.com"
-    );
-  } catch {
-    return false;
-  }
-}
+export {
+  isValidGeminiChatUrl,
+  isValidLyriaChatUrl,
+  verifyPublicGoogleDoc,
+  verifyPublicGoogleDriveMp3,
+} from "@/lib/step2-links";
 
 export async function isGoogleSheetWriteConfigured(): Promise<boolean> {
   const cfg = await getSheetWriterConfig();
@@ -156,12 +133,19 @@ function normalizeHeader(val: string): string {
   return val.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-async function writeViaServiceAccount(params: {
+export interface Step2SheetSyncParams {
   email: string;
   fullName: string;
-  driveLink: string;
-  geminiChatLink: string;
-}): Promise<{ synced: boolean; error?: string; updatedRow?: number }> {
+  geminiPlan2027Link: string;
+  geminiImageChatLink: string;
+  googleDocsPublicLink: string;
+  lyriaChatLink: string;
+  lyriaMp3DriveLink: string;
+}
+
+async function writeViaServiceAccount(
+  params: Step2SheetSyncParams
+): Promise<{ synced: boolean; error?: string; updatedRow?: number }> {
   const rawJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
   if (!rawJson) {
     return { synced: false, error: "Service account JSON not configured." };
@@ -203,11 +187,50 @@ async function writeViaServiceAccount(params: {
 
   const nameCol = findCol(["name", "full name", "ambassador name"]);
   const emailCol = findCol(["mail id", "email id", "email", "email address"]);
-  const driveCol = findCol(["drive link", "drive url", "image drive link"]);
-  const geminiCol = findCol(["gemini chat", "gemini chat link", "chat link"]);
+  const plan2027Col = findCol([
+    "gemini 2027 plan",
+    "gemini 2027 plan chat",
+    "2027 plan chat",
+    "gemini chat 2027",
+    "gemini chat",
+    "gemini chat link",
+  ]);
+  const imageChatCol = findCol([
+    "gemini image chat",
+    "image generation chat",
+    "image chat link",
+  ]);
+  const docsCol = findCol([
+    "google docs",
+    "google docs link",
+    "public google docs",
+    "ai google docs",
+    "docs link",
+  ]);
+  const lyriaChatCol = findCol(["lyria chat", "lyria chat link", "lyria conversation"]);
+  const lyriaMp3Col = findCol([
+    "lyria mp3 drive link",
+    "lyria mp3 link",
+    "lyria drive link",
+    "mp3 drive link",
+    "drive link",
+    "drive url",
+  ]);
 
-  if (driveCol === -1 || geminiCol === -1) {
-    return { synced: false, error: 'Missing "Drive Link" or "Gemini Chat" column in sheet.' };
+  const targetUpdates: Array<{ col: number; val: string }> = [
+    { col: plan2027Col, val: params.geminiPlan2027Link },
+    { col: imageChatCol, val: params.geminiImageChatLink },
+    { col: docsCol, val: params.googleDocsPublicLink },
+    { col: lyriaChatCol, val: params.lyriaChatLink },
+    { col: lyriaMp3Col, val: params.lyriaMp3DriveLink },
+  ].filter((item) => item.col !== -1);
+
+  if (targetUpdates.length === 0) {
+    return {
+      synced: false,
+      error:
+        'Missing Step 2 link columns in sheet (expected headers such as "Gemini 2027 Plan", "Gemini Image Chat", "Google Docs Link", "Lyria Chat", "Lyria MP3 Drive Link").',
+    };
   }
 
   const targetEmail = normalizeEmail(params.email);
@@ -235,8 +258,10 @@ async function writeViaServiceAccount(params: {
     return { synced: false, error: `Row not found in sheet for ${targetEmail || params.fullName}.` };
   }
 
-  const driveRange = `${sheetTitle}!${columnIndexToA1(driveCol)}${matchedRow}`;
-  const geminiRange = `${sheetTitle}!${columnIndexToA1(geminiCol)}${matchedRow}`;
+  const batchData = targetUpdates.map((u) => ({
+    range: `${sheetTitle}!${columnIndexToA1(u.col)}${matchedRow}`,
+    values: [[u.val]],
+  }));
 
   const batchResp = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchUpdate`,
@@ -248,10 +273,7 @@ async function writeViaServiceAccount(params: {
       },
       body: JSON.stringify({
         valueInputOption: "USER_ENTERED",
-        data: [
-          { range: driveRange, values: [[params.driveLink]] },
-          { range: geminiRange, values: [[params.geminiChatLink]] },
-        ],
+        data: batchData,
       }),
       cache: "no-store",
     }
@@ -266,15 +288,12 @@ async function writeViaServiceAccount(params: {
 }
 
 /**
- * Writes Drive Link and Gemini Chat Link to the ambassador's matching row in the Google Sheet.
+ * Writes the 5 Step 2 public links to the ambassador's matching row in the Google Sheet.
  * Supports either Apps Script Web App (`GOOGLE_SHEET_SUBMIT_WEBHOOK_URL`) or a Service Account.
  */
-export async function syncSubmissionToGoogleSheet(params: {
-  email: string;
-  fullName: string;
-  driveLink: string;
-  geminiChatLink: string;
-}): Promise<{ synced: boolean; error?: string; updatedRow?: number }> {
+export async function syncSubmissionToGoogleSheet(
+  params: Step2SheetSyncParams
+): Promise<{ synced: boolean; error?: string; updatedRow?: number }> {
   const cfg = await getSheetWriterConfig();
   const appsScriptUrl = cfg.webhookUrl;
   const writeSecret = cfg.writeSecret;
@@ -288,8 +307,11 @@ export async function syncSubmissionToGoogleSheet(params: {
           secret: writeSecret,
           email: normalizeEmail(params.email),
           fullName: params.fullName,
-          driveLink: params.driveLink,
-          geminiChatLink: params.geminiChatLink,
+          geminiPlan2027Link: params.geminiPlan2027Link,
+          geminiImageChatLink: params.geminiImageChatLink,
+          googleDocsPublicLink: params.googleDocsPublicLink,
+          lyriaChatLink: params.lyriaChatLink,
+          lyriaMp3DriveLink: params.lyriaMp3DriveLink,
         }),
         redirect: "follow",
         cache: "no-store",
