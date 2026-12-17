@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { ExcelSyncError, parseExcelBuffer } from "@/lib/excel";
+import { fetchAllRows } from "@/lib/supabase";
 
 describe("Excel parser", () => {
   it("parses xlsx workbooks, normalizes emails, skips blank rows, and tracks duplicates/invalid rows", async () => {
@@ -64,5 +65,16 @@ describe("Excel parser", () => {
     expect(result.ambassadors[0].email).toBe("akilrmhss@gmail.com");
     expect(result.ambassadors[0].fullName).toBe("Akil S");
     expect(result.ambassadors[0].mobileNumber).toBe("9842651523");
+  });
+
+  it("paginates beyond 1000 rows cleanly with fetchAllRows", async () => {
+    const dataset = Array.from({ length: 3005 }, (_, i) => ({ id: i + 1 }));
+    const rows = await fetchAllRows(async (from, to) => ({
+      data: dataset.slice(from, to + 1),
+      error: null,
+    }));
+    expect(rows).toHaveLength(3005);
+    expect(rows[0].id).toBe(1);
+    expect(rows[3004].id).toBe(3005);
   });
 });

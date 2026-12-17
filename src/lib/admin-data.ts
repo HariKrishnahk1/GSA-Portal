@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from "@/lib/supabase";
+import { fetchAllRows, getSupabaseAdmin } from "@/lib/supabase";
 import { getConfiguredExcelUrl, getLastExcelSyncStats } from "@/lib/excel";
 import { getSurveySettings } from "@/lib/surveys";
 import { getCertificateConfig } from "@/lib/certificates";
@@ -12,9 +12,9 @@ export async function getAdminOverviewData() {
   const supabase = getSupabaseAdmin();
 
   const [
-    { data: ambassadors, error: ambErr },
-    { data: completions, error: compErr },
-    { data: certificates, error: certErr },
+    ambassadors,
+    completions,
+    certificates,
     { data: auditLogs },
     submissionRows,
     surveySettings,
@@ -22,13 +22,30 @@ export async function getAdminOverviewData() {
     excelUrl,
     certificateConfig,
   ] = await Promise.all([
-    supabase
-      .from("ambassadors")
-      .select("*")
-      .eq("is_active", true)
-      .order("full_name", { ascending: true }),
-    supabase.from("survey_completions").select("*"),
-    supabase.from("certificates").select("*").order("issued_at", { ascending: false }),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("ambassadors")
+        .select("*")
+        .eq("is_active", true)
+        .order("full_name", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("survey_completions")
+        .select("*")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("certificates")
+        .select("*")
+        .order("issued_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
     supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(25),
     getAllSubmissions(),
     getSurveySettings(),
@@ -36,12 +53,6 @@ export async function getAdminOverviewData() {
     getConfiguredExcelUrl(),
     getCertificateConfig(),
   ]);
-
-  if (ambErr || compErr || certErr) {
-    throw new Error(
-      ambErr?.message || compErr?.message || certErr?.message || "Admin overview query failed"
-    );
-  }
 
   const completionByAmb = new Map<
     string,

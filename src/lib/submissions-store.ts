@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from "@/lib/supabase";
+import { fetchAllRows, getSupabaseAdmin } from "@/lib/supabase";
 
 export interface AmbassadorSubmissionRecord {
   ambassador_id: string;
@@ -54,23 +54,32 @@ export async function getSubmissionForAmbassador(
 
 export async function getAllSubmissions(): Promise<AmbassadorSubmissionRecord[]> {
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.from("ambassador_submissions").select("*");
-
-  if (!error) {
-    return (data as AmbassadorSubmissionRecord[]) || [];
+  try {
+    return await fetchAllRows<AmbassadorSubmissionRecord>((from, to) =>
+      supabase
+        .from("ambassador_submissions")
+        .select("*")
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!isMissingTableError({ message: msg })) {
+      throw new Error(`Failed to load submissions: ${msg}`);
+    }
   }
 
-  if (!isMissingTableError(error)) {
-    throw new Error(`Failed to load submissions: ${error.message}`);
-  }
+  const fallbackRows = await fetchAllRows<{ key: string; value: AmbassadorSubmissionRecord }>((from, to) =>
+    supabase
+      .from("app_settings")
+      .select("key, value")
+      .like("key", `${APP_SETTINGS_PREFIX}%`)
+      .order("key", { ascending: true })
+      .range(from, to)
+  );
 
-  const { data: fallbackRows } = await supabase
-    .from("app_settings")
-    .select("key, value")
-    .like("key", `${APP_SETTINGS_PREFIX}%`);
-
-  return (fallbackRows || [])
-    .map((r) => r.value as AmbassadorSubmissionRecord | null)
+  return fallbackRows
+    .map((r) => r.value)
     .filter((v): v is AmbassadorSubmissionRecord => Boolean(v && v.ambassador_id));
 }
 

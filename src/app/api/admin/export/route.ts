@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-guard";
-import { getSupabaseAdmin } from "@/lib/supabase";
+import { fetchAllRows, getSupabaseAdmin } from "@/lib/supabase";
 import { getAllSubmissions } from "@/lib/submissions-store";
 import { logAuditEvent } from "@/lib/audit";
 
@@ -15,17 +15,32 @@ export async function GET(request: Request) {
   const type = searchParams.get("type") === "attendance" ? "attendance" : "ambassadors";
 
   const supabase = getSupabaseAdmin();
-  const [{ data: ambassadors }, { data: completions }, { data: certificates }, submissionRows] =
-    await Promise.all([
+  const [ambassadors, completions, certificates, submissionRows] = await Promise.all([
+    fetchAllRows((from, to) =>
       supabase
         .from("ambassadors")
         .select("*")
         .eq("is_active", true)
-        .order("full_name", { ascending: true }),
-      supabase.from("survey_completions").select("*"),
-      supabase.from("certificates").select("*"),
-      getAllSubmissions(),
-    ]);
+        .order("full_name", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("survey_completions")
+        .select("*")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("certificates")
+        .select("*")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    getAllSubmissions(),
+  ]);
 
   const compMap = new Map<
     string,

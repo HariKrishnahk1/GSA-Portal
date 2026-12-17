@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { Readable } from "node:stream";
 import { getExcelCacheTtlMs } from "@/lib/env";
-import { getSupabaseAdmin } from "@/lib/supabase";
+import { fetchAllRows, getSupabaseAdmin } from "@/lib/supabase";
 import { isValidEmail, normalizeEmail } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import type { ExcelSyncStats } from "@/types";
@@ -549,17 +549,25 @@ export async function syncAmbassadorsFromExcel(options?: {
 
     // Deactivate ambassadors removed from the live Excel sheet so Excel remains the source of truth
     const activeSet = new Set(parsed.ambassadors.map((a) => a.email));
-    const { data: existingRows } = await supabase
-      .from("ambassadors")
-      .select("id, email, is_active")
-      .eq("is_active", true);
+    const existingRows = await fetchAllRows<{ id: string; email: string; is_active: boolean }>(
+      (from, to) =>
+        supabase
+          .from("ambassadors")
+          .select("id, email, is_active")
+          .eq("is_active", true)
+          .order("id", { ascending: true })
+          .range(from, to)
+    );
 
-    const removedIds = (existingRows || [])
+    const removedIds = existingRows
       .filter((r) => !activeSet.has(normalizeEmail(r.email)))
       .map((r) => r.id);
 
-    if (removedIds.length > 0) {
-      await supabase.from("ambassadors").update({ is_active: false }).in("id", removedIds);
+    for (let i = 0; i < removedIds.length; i += 200) {
+      await supabase
+        .from("ambassadors")
+        .update({ is_active: false })
+        .in("id", removedIds.slice(i, i + 200));
     }
 
     const stats: ExcelSyncStats = {

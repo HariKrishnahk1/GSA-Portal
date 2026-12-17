@@ -114,11 +114,14 @@ export function AdminDashboardClient({
   const [resetting, setResetting] = useState(false);
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Ambassador filters
+  // Ambassador filters & table pagination (keeps 3,000+ rows snappy)
   const [searchQuery, setSearchQuery] = useState("");
   const [collegeFilter, setCollegeFilter] = useState("all");
   const [deptFilter, setDeptFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [ambPage, setAmbPage] = useState(1);
+  const [attPage, setAttPage] = useState(1);
+  const PAGE_SIZE = 100;
 
   // Excel management state
   const [excelUrlInput, setExcelUrlInput] = useState(initialData.excel.configuredUrl || "");
@@ -751,14 +754,20 @@ export function AdminDashboardClient({
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setAmbPage(1);
+                    }}
                     placeholder="Search name or email..."
                     className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs focus:border-[#1a73e8] focus:outline-none"
                   />
                 </div>
                 <select
                   value={collegeFilter}
-                  onChange={(e) => setCollegeFilter(e.target.value)}
+                  onChange={(e) => {
+                    setCollegeFilter(e.target.value);
+                    setAmbPage(1);
+                  }}
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#1a73e8] focus:outline-none"
                 >
                   <option value="all">All Colleges</option>
@@ -770,7 +779,10 @@ export function AdminDashboardClient({
                 </select>
                 <select
                   value={deptFilter}
-                  onChange={(e) => setDeptFilter(e.target.value)}
+                  onChange={(e) => {
+                    setDeptFilter(e.target.value);
+                    setAmbPage(1);
+                  }}
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#1a73e8] focus:outline-none"
                 >
                   <option value="all">All Departments</option>
@@ -782,7 +794,10 @@ export function AdminDashboardClient({
                 </select>
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setAmbPage(1);
+                  }}
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#1a73e8] focus:outline-none"
                 >
                   <option value="all">All Survey Statuses</option>
@@ -817,7 +832,9 @@ export function AdminDashboardClient({
                         </td>
                       </tr>
                     ) : (
-                      filteredAmbassadors.map((amb) => (
+                      filteredAmbassadors
+                        .slice((ambPage - 1) * PAGE_SIZE, ambPage * PAGE_SIZE)
+                        .map((amb) => (
                         <tr key={amb.id} className="hover:bg-slate-50/70">
                           <td className="py-3 pr-4 font-semibold text-[#202124]">{amb.fullName}</td>
                           <td className="py-3 pr-4 text-[#5f6368]">{amb.email}</td>
@@ -895,6 +912,37 @@ export function AdminDashboardClient({
                   </tbody>
                 </table>
               </div>
+
+              {filteredAmbassadors.length > PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-[#5f6368]">
+                  <span>
+                    Showing {(ambPage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(ambPage * PAGE_SIZE, filteredAmbassadors.length)} of{" "}
+                    {filteredAmbassadors.length}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={ambPage <= 1}
+                      onClick={() => setAmbPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1 font-semibold text-[#202124] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <span>
+                      Page {ambPage} / {Math.ceil(filteredAmbassadors.length / PAGE_SIZE)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={ambPage * PAGE_SIZE >= filteredAmbassadors.length}
+                      onClick={() => setAmbPage((p) => p + 1)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1 font-semibold text-[#202124] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -1272,7 +1320,9 @@ export function AdminDashboardClient({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {data.ambassadors.map((amb) => (
+                      {data.ambassadors
+                        .slice((attPage - 1) * PAGE_SIZE, attPage * PAGE_SIZE)
+                        .map((amb) => (
                         <tr key={amb.id}>
                           <td className="py-2.5 pr-4 font-medium text-[#202124]">{amb.fullName}</td>
                           <td className="py-2.5 pr-4 text-[#5f6368]">{amb.email}</td>
@@ -1299,6 +1349,37 @@ export function AdminDashboardClient({
                     </tbody>
                   </table>
                 </div>
+
+                {data.ambassadors.length > PAGE_SIZE && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-[#5f6368]">
+                    <span>
+                      Showing {(attPage - 1) * PAGE_SIZE + 1}–
+                      {Math.min(attPage * PAGE_SIZE, data.ambassadors.length)} of{" "}
+                      {data.ambassadors.length}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={attPage <= 1}
+                        onClick={() => setAttPage((p) => Math.max(1, p - 1))}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1 font-semibold text-[#202124] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        Previous
+                      </button>
+                      <span>
+                        Page {attPage} / {Math.ceil(data.ambassadors.length / PAGE_SIZE)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={attPage * PAGE_SIZE >= data.ambassadors.length}
+                        onClick={() => setAttPage((p) => p + 1)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1 font-semibold text-[#202124] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </section>
             </div>
           )}
