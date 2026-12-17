@@ -138,12 +138,25 @@ ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 
 -- Explicit deny-all policies for anon & authenticated public Supabase keys
 -- (Service role bypasses RLS automatically on the server)
+DROP POLICY IF EXISTS "Deny public access on ambassadors" ON public.ambassadors;
 CREATE POLICY "Deny public access on ambassadors" ON public.ambassadors FOR ALL TO anon, authenticated USING (false);
+
+DROP POLICY IF EXISTS "Deny public access on survey_settings" ON public.survey_settings;
 CREATE POLICY "Deny public access on survey_settings" ON public.survey_settings FOR ALL TO anon, authenticated USING (false);
+
+DROP POLICY IF EXISTS "Deny public access on survey_completions" ON public.survey_completions;
 CREATE POLICY "Deny public access on survey_completions" ON public.survey_completions FOR ALL TO anon, authenticated USING (false);
+
+DROP POLICY IF EXISTS "Deny public access on certificates" ON public.certificates;
 CREATE POLICY "Deny public access on certificates" ON public.certificates FOR ALL TO anon, authenticated USING (false);
+
+DROP POLICY IF EXISTS "Deny public access on admin_users" ON public.admin_users;
 CREATE POLICY "Deny public access on admin_users" ON public.admin_users FOR ALL TO anon, authenticated USING (false);
+
+DROP POLICY IF EXISTS "Deny public access on audit_logs" ON public.audit_logs;
 CREATE POLICY "Deny public access on audit_logs" ON public.audit_logs FOR ALL TO anon, authenticated USING (false);
+
+DROP POLICY IF EXISTS "Deny public access on app_settings" ON public.app_settings;
 CREATE POLICY "Deny public access on app_settings" ON public.app_settings FOR ALL TO anon, authenticated USING (false);
 
 -- 8. Ambassador Drive Link & Gemini Chat Submissions
