@@ -9,16 +9,25 @@ export class ConfigError extends Error {
   }
 }
 
+/**
+ * Reads environment variables dynamically at runtime so Next.js does not inline
+ * NEXT_PUBLIC_* values into server bundles at build time.
+ */
+function readRuntimeEnv(key: string): string {
+  const env = process.env as Record<string, string | undefined>;
+  return (env[key] || "").trim();
+}
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+    (readRuntimeEnv("SUPABASE_URL") || readRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL")) &&
+      readRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY")
   );
 }
 
 export function getSupabaseUrl(): string {
-  let val = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
-  val = val.replace(/^NEXT_PUBLIC_SUPABASE_URL\s*=\s*/i, "").trim();
+  let val = readRuntimeEnv("SUPABASE_URL") || readRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+  val = val.replace(/^(SUPABASE_URL|NEXT_PUBLIC_SUPABASE_URL)\s*=\s*/i, "").trim();
   val = val.replace(/^["']+|["']+$/g, "").trim();
   if (!val) {
     throw new ConfigError("NEXT_PUBLIC_SUPABASE_URL is not configured.");
@@ -42,7 +51,7 @@ export function getSupabaseUrl(): string {
 }
 
 export function getSupabaseServiceRoleKey(): string {
-  let val = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  let val = readRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY");
   val = val.replace(/^SUPABASE_SERVICE_ROLE_KEY\s*=\s*/i, "").trim();
   val = val.replace(/^["']+|["']+$/g, "").trim();
   if (!val) {
@@ -57,7 +66,7 @@ const DEFAULT_ADMIN_EMAILS = [
 ];
 
 export function getAdminEmails(): string[] {
-  const configured = [process.env.ADMIN_EMAIL || "", process.env.ADMIN_EMAILS || ""]
+  const configured = [readRuntimeEnv("ADMIN_EMAIL"), readRuntimeEnv("ADMIN_EMAILS")]
     .join(",")
     .split(",")
     .map((e) => e.trim().toLowerCase())
@@ -75,7 +84,7 @@ export function isAdminEmail(email: string): boolean {
 }
 
 export function getAdminPasswordHash(): string {
-  const val = process.env.ADMIN_PASSWORD_HASH?.trim();
+  const val = readRuntimeEnv("ADMIN_PASSWORD_HASH");
   if (!val) {
     throw new ConfigError(
       "ADMIN_PASSWORD_HASH is not configured. Generate one with `node scripts/hash-password.mjs \"0221\"`."
@@ -85,12 +94,14 @@ export function getAdminPasswordHash(): string {
 }
 
 export function getSessionSecret(): string {
-  const envSecret = process.env.SESSION_SECRET?.trim();
+  const envSecret = readRuntimeEnv("SESSION_SECRET");
   if (envSecret && envSecret.length >= 16) {
     return envSecret;
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new ConfigError("SESSION_SECRET must be configured with at least 16 characters in production.");
+  if (readRuntimeEnv("NODE_ENV") === "production") {
+    throw new ConfigError(
+      "SESSION_SECRET must be configured with at least 16 characters in production."
+    );
   }
   if (!ephemeralDevSecret) {
     ephemeralDevSecret = crypto.randomBytes(32).toString("hex");
@@ -102,7 +113,7 @@ export function getSessionSecret(): string {
 }
 
 export function getExcelCacheTtlMs(): number {
-  const seconds = Number(process.env.EXCEL_CACHE_TTL_SECONDS || "300");
+  const seconds = Number(readRuntimeEnv("EXCEL_CACHE_TTL_SECONDS") || "300");
   if (!Number.isFinite(seconds) || seconds < 0) {
     return 300_000;
   }
@@ -110,7 +121,7 @@ export function getExcelCacheTtlMs(): number {
 }
 
 export function getWebhookSecret(): string {
-  const val = process.env.GOOGLE_WEBHOOK_SECRET?.trim();
+  const val = readRuntimeEnv("GOOGLE_WEBHOOK_SECRET");
   if (!val) {
     throw new ConfigError("GOOGLE_WEBHOOK_SECRET is not configured.");
   }
@@ -118,18 +129,17 @@ export function getWebhookSecret(): string {
 }
 
 export function getCertificateBucket(): string {
-  return (process.env.CERTIFICATE_STORAGE_BUCKET || "gsa-certificates").trim();
+  return readRuntimeEnv("CERTIFICATE_STORAGE_BUCKET") || "gsa-certificates";
 }
 
 export function getAppUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
+  return (readRuntimeEnv("NEXT_PUBLIC_APP_URL") || "http://localhost:3000").replace(/\/+$/, "");
 }
 
 export function getPublicPortalMeta() {
   return {
-    ambassadorGid: (process.env.NEXT_PUBLIC_AMBASSADOR_GID || "12240").trim(),
-    ambassadorSupportEmail: (
-      process.env.NEXT_PUBLIC_AMBASSADOR_SUPPORT_EMAIL || "harikrishnadk2007@gmail.com"
-    ).trim(),
+    ambassadorGid: readRuntimeEnv("NEXT_PUBLIC_AMBASSADOR_GID") || "12240",
+    ambassadorSupportEmail:
+      readRuntimeEnv("NEXT_PUBLIC_AMBASSADOR_SUPPORT_EMAIL") || "harikrishnadk2007@gmail.com",
   };
 }
