@@ -1,5 +1,13 @@
+import dns from "node:dns";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServiceRoleKey, getSupabaseUrl } from "@/lib/env";
+
+// Prefer IPv4 to avoid intermittent Node fetch failures on NAT64/IPv6-only routes
+try {
+  dns.setDefaultResultOrder("ipv4first");
+} catch {
+  // Ignore in environments where setDefaultResultOrder is unavailable
+}
 
 let cachedClient: SupabaseClient | null = null;
 let cachedUrl = "";
