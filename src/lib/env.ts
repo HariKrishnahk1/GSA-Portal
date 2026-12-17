@@ -25,6 +25,14 @@ export function getSupabaseUrl(): string {
   if (dashboardMatch) {
     return `https://${dashboardMatch[1]}.supabase.co`;
   }
+  try {
+    const parsed = new URL(val);
+    if (parsed.hostname.endsWith(".supabase.co") || parsed.pathname.startsWith("/rest/")) {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to trimmed string
+  }
   return val.replace(/\/+$/, "");
 }
 
