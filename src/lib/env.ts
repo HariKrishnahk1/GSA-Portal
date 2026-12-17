@@ -17,9 +17,14 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function getSupabaseUrl(): string {
-  const val = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  let val = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  val = val.replace(/^NEXT_PUBLIC_SUPABASE_URL\s*=\s*/i, "").trim();
+  val = val.replace(/^["']+|["']+$/g, "").trim();
   if (!val) {
     throw new ConfigError("NEXT_PUBLIC_SUPABASE_URL is not configured.");
+  }
+  if (/^[a-z0-9-]+\.supabase\.co(\/.*)?$/i.test(val)) {
+    val = `https://${val}`;
   }
   const dashboardMatch = val.match(/^https?:\/\/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
   if (dashboardMatch) {
@@ -37,7 +42,9 @@ export function getSupabaseUrl(): string {
 }
 
 export function getSupabaseServiceRoleKey(): string {
-  const val = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  let val = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  val = val.replace(/^SUPABASE_SERVICE_ROLE_KEY\s*=\s*/i, "").trim();
+  val = val.replace(/^["']+|["']+$/g, "").trim();
   if (!val) {
     throw new ConfigError("SUPABASE_SERVICE_ROLE_KEY is not configured.");
   }

@@ -9,6 +9,7 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import { checkRateLimit, resetRateLimit } from "@/lib/rate-limit";
+import { getSupabaseUrl } from "@/lib/env";
 
 describe("auth utilities", () => {
   beforeEach(() => {
@@ -65,5 +66,14 @@ describe("auth utilities", () => {
     expect(blocked.allowed).toBe(false);
     expect(blocked.remaining).toBe(0);
     resetRateLimit(key);
+  });
+
+  it("normalizes common NEXT_PUBLIC_SUPABASE_URL paste formats", () => {
+    const prev = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = ' "wakbxoigfgjqgxdhlypp.supabase.co/rest/v1" ';
+    expect(getSupabaseUrl()).toBe("https://wakbxoigfgjqgxdhlypp.supabase.co");
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "NEXT_PUBLIC_SUPABASE_URL=https://wakbxoigfgjqgxdhlypp.supabase.co";
+    expect(getSupabaseUrl()).toBe("https://wakbxoigfgjqgxdhlypp.supabase.co");
+    process.env.NEXT_PUBLIC_SUPABASE_URL = prev;
   });
 });
