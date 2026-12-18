@@ -3,6 +3,7 @@ import {
   isValidGeminiChatUrl,
   isValidLyriaChatUrl,
   verifyPublicGoogleDoc,
+  verifyPublicGoogleDriveImage,
   verifyPublicGoogleDriveMp3,
 } from "@/lib/step2-links";
 
@@ -78,5 +79,53 @@ describe("Step 2 URL validation & public file checks", () => {
     );
     expect(res.ok).toBe(false);
     expect(res.error).toContain(".mp3");
+  });
+
+  it("blocks private/non-image Google Drive files and allows public Drive images", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    fetchSpy.mockResolvedValueOnce(new Response("", { status: 403 }));
+    const priv = await verifyPublicGoogleDriveImage(
+      "https://drive.google.com/file/d/1PrivateImageId123/view"
+    );
+    expect(priv.ok).toBe(false);
+    expect(priv.error).toContain("Private/Restricted");
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response("", {
+        status: 200,
+        headers: {
+          "content-type": "audio/mpeg",
+          "content-disposition": 'attachment; filename="song.mp3"',
+        },
+      })
+    );
+    const wrongType = await verifyPublicGoogleDriveImage(
+      "https://drive.google.com/file/d/1WrongTypeAudio123/view"
+    );
+    expect(wrongType.ok).toBe(false);
+    expect(wrongType.error).toContain("image file");
+
+    fetchSpy
+      .mockResolvedValueOnce(
+        new Response("PNG", {
+          status: 200,
+          headers: {
+            "content-type": "image/png",
+            "content-disposition": 'attachment; filename="generated-art.png"',
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response("<html><title>generated-art.png - Google Drive</title></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        })
+      );
+
+    const pub = await verifyPublicGoogleDriveImage(
+      "https://drive.google.com/file/d/1PublicImageId123/view"
+    );
+    expect(pub.ok).toBe(true);
   });
 });

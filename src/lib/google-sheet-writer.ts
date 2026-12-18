@@ -60,6 +60,7 @@ export {
   isValidGeminiChatUrl,
   isValidLyriaChatUrl,
   verifyPublicGoogleDoc,
+  verifyPublicGoogleDriveImage,
   verifyPublicGoogleDriveMp3,
 } from "@/lib/step2-links";
 
@@ -137,7 +138,7 @@ export interface Step2SheetSyncParams {
   email: string;
   fullName: string;
   geminiPlan2027Link: string;
-  geminiImageChatLink: string;
+  generatedImageDriveLink: string;
   googleDocsPublicLink: string;
   lyriaChatLink: string;
   lyriaMp3DriveLink: string;
@@ -195,10 +196,13 @@ async function writeViaServiceAccount(
     "gemini chat",
     "gemini chat link",
   ]);
-  const imageChatCol = findCol([
+  const imageDriveCol = findCol([
+    "generated image drive link",
+    "generated image link",
+    "image drive link",
+    "drive link",
+    "drive url",
     "gemini image chat",
-    "image generation chat",
-    "image chat link",
   ]);
   const docsCol = findCol([
     "google docs",
@@ -213,13 +217,11 @@ async function writeViaServiceAccount(
     "lyria mp3 link",
     "lyria drive link",
     "mp3 drive link",
-    "drive link",
-    "drive url",
   ]);
 
   const targetUpdates: Array<{ col: number; val: string }> = [
     { col: plan2027Col, val: params.geminiPlan2027Link },
-    { col: imageChatCol, val: params.geminiImageChatLink },
+    { col: imageDriveCol, val: params.generatedImageDriveLink },
     { col: docsCol, val: params.googleDocsPublicLink },
     { col: lyriaChatCol, val: params.lyriaChatLink },
     { col: lyriaMp3Col, val: params.lyriaMp3DriveLink },
@@ -229,7 +231,7 @@ async function writeViaServiceAccount(
     return {
       synced: false,
       error:
-        'Missing Step 2 link columns in sheet (expected headers such as "Gemini 2027 Plan", "Gemini Image Chat", "Google Docs Link", "Lyria Chat", "Lyria MP3 Drive Link").',
+        'Missing Step 2 link columns in sheet (expected headers such as "Gemini 2027 Plan", "Generated Image Drive Link", "Google Docs Link", "Lyria Chat", "Lyria MP3 Drive Link").',
     };
   }
 
@@ -308,7 +310,7 @@ export async function syncSubmissionToGoogleSheet(
           email: normalizeEmail(params.email),
           fullName: params.fullName,
           geminiPlan2027Link: params.geminiPlan2027Link,
-          geminiImageChatLink: params.geminiImageChatLink,
+          generatedImageDriveLink: params.generatedImageDriveLink,
           googleDocsPublicLink: params.googleDocsPublicLink,
           lyriaChatLink: params.lyriaChatLink,
           lyriaMp3DriveLink: params.lyriaMp3DriveLink,

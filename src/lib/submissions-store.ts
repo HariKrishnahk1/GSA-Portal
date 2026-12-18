@@ -5,7 +5,7 @@ export interface AmbassadorSubmissionRecord {
   email: string;
   full_name: string;
   gemini_plan_2027_link: string;
-  gemini_image_chat_link: string;
+  generated_image_drive_link: string;
   google_docs_public_link: string;
   lyria_chat_link: string;
   lyria_mp3_drive_link: string;
@@ -23,7 +23,7 @@ export function isStep2SubmissionComplete(
   if (!record) return false;
   return Boolean(
     record.gemini_plan_2027_link?.trim() &&
-      record.gemini_image_chat_link?.trim() &&
+      record.generated_image_drive_link?.trim() &&
       record.google_docs_public_link?.trim() &&
       record.lyria_chat_link?.trim() &&
       record.lyria_mp3_drive_link?.trim()
@@ -40,6 +40,7 @@ function isSchemaFallbackError(error: { message?: string; code?: string } | null
     error.code === "PGRST205" ||
     msg.includes("ambassador_submissions") ||
     msg.includes("gemini_plan_2027_link") ||
+    msg.includes("generated_image_drive_link") ||
     msg.includes("schema cache") ||
     msg.includes("column")
   );

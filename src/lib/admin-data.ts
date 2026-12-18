@@ -86,7 +86,7 @@ export async function getAdminOverviewData() {
     string,
     {
       geminiPlan2027Link: string;
-      geminiImageChatLink: string;
+      generatedImageDriveLink: string;
       googleDocsPublicLink: string;
       lyriaChatLink: string;
       lyriaMp3DriveLink: string;
@@ -98,7 +98,7 @@ export async function getAdminOverviewData() {
   for (const s of submissionRows) {
     submissionByAmb.set(s.ambassador_id, {
       geminiPlan2027Link: s.gemini_plan_2027_link,
-      geminiImageChatLink: s.gemini_image_chat_link,
+      generatedImageDriveLink: s.generated_image_drive_link,
       googleDocsPublicLink: s.google_docs_public_link,
       lyriaChatLink: s.lyria_chat_link,
       lyriaMp3DriveLink: s.lyria_mp3_drive_link,
@@ -148,7 +148,7 @@ export async function getAdminOverviewData() {
       preSubmittedAt: comp?.preCompletedAt || null,
       preResponseId: comp?.preResponseId || null,
       geminiPlan2027Link: sub?.geminiPlan2027Link || null,
-      geminiImageChatLink: sub?.geminiImageChatLink || null,
+      generatedImageDriveLink: sub?.generatedImageDriveLink || null,
       googleDocsPublicLink: sub?.googleDocsPublicLink || null,
       lyriaChatLink: sub?.lyriaChatLink || null,
       lyriaMp3DriveLink: sub?.lyriaMp3DriveLink || null,

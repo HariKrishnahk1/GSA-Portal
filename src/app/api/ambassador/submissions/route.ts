@@ -10,6 +10,7 @@ import {
   isValidLyriaChatUrl,
   syncSubmissionToGoogleSheet,
   verifyPublicGoogleDoc,
+  verifyPublicGoogleDriveImage,
   verifyPublicGoogleDriveMp3,
 } from "@/lib/google-sheet-writer";
 import { upsertSubmissionRecord } from "@/lib/submissions-store";
@@ -21,10 +22,10 @@ const submissionSchema = z.object({
     .trim()
     .min(10, "Gemini chat link for your 2027 plan is required.")
     .max(1000),
-  geminiImageChatLink: z
+  generatedImageDriveLink: z
     .string()
     .trim()
-    .min(10, "Gemini chat link for image generation is required.")
+    .min(10, "Public Google Drive link for the generated image is required.")
     .max(1000),
   googleDocsPublicLink: z
     .string()
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
 
   const {
     geminiPlan2027Link,
-    geminiImageChatLink,
+    generatedImageDriveLink,
     googleDocsPublicLink,
     lyriaChatLink,
     lyriaMp3DriveLink,
@@ -90,16 +91,6 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!isValidGeminiChatUrl(geminiImageChatLink)) {
-    return NextResponse.json(
-      {
-        error:
-          "Please enter a valid Gemini chat conversation URL for image generation (for example https://share.gemini.google/... or https://gemini.google.com/share/...).",
-      },
-      { status: 400 }
-    );
-  }
-
   if (!isValidLyriaChatUrl(lyriaChatLink)) {
     return NextResponse.json(
       {
@@ -110,11 +101,19 @@ export async function POST(request: Request) {
     );
   }
 
-  // Run public accessibility checks on Google Docs and Google Drive MP3 in parallel
-  const [docsCheck, mp3Check] = await Promise.all([
+  // Verify public accessibility for Generated Image (Drive), AI Google Docs, and Lyria MP3 (Drive)
+  const [imageCheck, docsCheck, mp3Check] = await Promise.all([
+    verifyPublicGoogleDriveImage(generatedImageDriveLink),
     verifyPublicGoogleDoc(googleDocsPublicLink),
     verifyPublicGoogleDriveMp3(lyriaMp3DriveLink),
   ]);
+
+  if (!imageCheck.ok) {
+    return NextResponse.json(
+      { error: imageCheck.error || "Generated image in Google Drive must be shared in Public format." },
+      { status: 400 }
+    );
+  }
 
   if (!docsCheck.ok) {
     return NextResponse.json(
@@ -151,7 +150,7 @@ export async function POST(request: Request) {
         email: ambassador.email,
         fullName: ambassador.full_name,
         geminiPlan2027Link,
-        geminiImageChatLink,
+        generatedImageDriveLink,
         googleDocsPublicLink,
         lyriaChatLink,
         lyriaMp3DriveLink,
@@ -164,7 +163,7 @@ export async function POST(request: Request) {
     email: ambassador.email,
     full_name: ambassador.full_name,
     gemini_plan_2027_link: geminiPlan2027Link,
-    gemini_image_chat_link: geminiImageChatLink,
+    generated_image_drive_link: generatedImageDriveLink,
     google_docs_public_link: googleDocsPublicLink,
     lyria_chat_link: lyriaChatLink,
     lyria_mp3_drive_link: lyriaMp3DriveLink,
@@ -186,7 +185,7 @@ export async function POST(request: Request) {
     preCompleted,
     submission: {
       geminiPlan2027Link: saved.gemini_plan_2027_link,
-      geminiImageChatLink: saved.gemini_image_chat_link,
+      generatedImageDriveLink: saved.generated_image_drive_link,
       googleDocsPublicLink: saved.google_docs_public_link,
       lyriaChatLink: saved.lyria_chat_link,
       lyriaMp3DriveLink: saved.lyria_mp3_drive_link,

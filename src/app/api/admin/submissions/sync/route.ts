@@ -20,7 +20,7 @@ export async function POST(request: Request) {
       email: row.email,
       fullName: row.full_name,
       geminiPlan2027Link: row.gemini_plan_2027_link,
-      geminiImageChatLink: row.gemini_image_chat_link,
+      generatedImageDriveLink: row.generated_image_drive_link,
       googleDocsPublicLink: row.google_docs_public_link,
       lyriaChatLink: row.lyria_chat_link,
       lyriaMp3DriveLink: row.lyria_mp3_drive_link,

@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS public.ambassador_submissions (
   email TEXT NOT NULL,
   full_name TEXT NOT NULL,
   gemini_plan_2027_link TEXT NOT NULL,
-  gemini_image_chat_link TEXT NOT NULL,
+  generated_image_drive_link TEXT NOT NULL,
   google_docs_public_link TEXT NOT NULL,
   lyria_chat_link TEXT NOT NULL,
   lyria_mp3_drive_link TEXT NOT NULL,

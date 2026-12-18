@@ -8,6 +8,19 @@ const MAX_REDIRECT_HOPS = 6;
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
+const IMAGE_EXTENSIONS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".bmp",
+  ".svg",
+  ".heic",
+  ".heif",
+  ".avif",
+]);
+
 function isGoogleLoginUrl(rawUrl: string): boolean {
   try {
     const u = new URL(rawUrl);
@@ -148,10 +161,11 @@ export function parseGoogleDocUrl(
 }
 
 /**
- * Extracts a Google Drive file ID for an uploaded .mp3 file (rejecting folder links).
+ * Extracts a Google Drive file ID for a Drive-hosted file (rejecting folder links).
  */
 export function parseGoogleDriveFileUrl(
-  rawUrl: string
+  rawUrl: string,
+  label = "Google Drive file"
 ): { valid: true; fileId: string } | { valid: false; error: string } {
   let u: URL;
   try {
@@ -159,21 +173,21 @@ export function parseGoogleDriveFileUrl(
   } catch {
     return {
       valid: false,
-      error: "Please enter a valid Google Drive file URL starting with https://drive.google.com/...",
+      error: `Please enter a valid ${label} URL starting with https://drive.google.com/...`,
     };
   }
 
   if (u.protocol !== "https:" || u.hostname.toLowerCase() !== "drive.google.com") {
     return {
       valid: false,
-      error: "Lyria MP3 link must be a Google Drive file URL starting with https://drive.google.com/...",
+      error: `${label} link must start with https://drive.google.com/...`,
     };
   }
 
   if (u.pathname.includes("/folders/")) {
     return {
       valid: false,
-      error: "Please paste the Google Drive link to the .mp3 file itself, not a folder link.",
+      error: `Please paste the direct link to the ${label} itself, not a Google Drive folder link.`,
     };
   }
 
@@ -193,8 +207,7 @@ export function parseGoogleDriveFileUrl(
 
   return {
     valid: false,
-    error:
-      "Invalid Google Drive file URL. Use the file share link format: https://drive.google.com/file/d/<FILE_ID>/view",
+    error: `Invalid ${label} URL. Use the file share link format: https://drive.google.com/file/d/<FILE_ID>/view`,
   };
 }
 
@@ -374,18 +387,61 @@ function extractTitleFilename(html: string): string | null {
   return cleaned || null;
 }
 
-/**
- * Verifies server-side that a Google Drive MP3 link is publicly accessible ("Anyone with the link")
- * and points to an .mp3 audio file (not a private file, folder, image, or doc).
- */
-export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<PublicVerifyResult> {
-  const parsed = parseGoogleDriveFileUrl(rawUrl);
+function getFileExtension(name: string): string | null {
+  const match = name.trim().toLowerCase().match(/(\.[a-z0-9]{2,5})$/);
+  return match ? match[1] : null;
+}
+
+function validateDriveFileKind(params: {
+  kind: "image" | "mp3";
+  contentType: string;
+  filename: string | null;
+}): string | null {
+  const { kind, contentType, filename } = params;
+  const ext = filename ? getFileExtension(filename) : null;
+
+  if (kind === "mp3") {
+    if (filename && !filename.toLowerCase().endsWith(".mp3")) {
+      return `The Google Drive file must be an .mp3 audio file (detected "${filename}").`;
+    }
+    if (
+      contentType.startsWith("image/") ||
+      contentType.startsWith("video/") ||
+      contentType.includes("application/pdf") ||
+      contentType.includes("application/vnd.google-apps.")
+    ) {
+      return `The Google Drive link is not an .mp3 audio file (detected type: ${contentType.split(";")[0]}).`;
+    }
+    return null;
+  }
+
+  // kind === "image"
+  if (filename && ext && !IMAGE_EXTENSIONS.has(ext)) {
+    return `The Google Drive file must be an image file (.png, .jpg, .webp, etc., detected "${filename}").`;
+  }
+  if (
+    contentType.startsWith("audio/") ||
+    contentType.startsWith("video/") ||
+    contentType.includes("application/pdf") ||
+    contentType.includes("application/vnd.google-apps.")
+  ) {
+    return `The Google Drive link is not an image file (detected type: ${contentType.split(";")[0]}).`;
+  }
+  return null;
+}
+
+async function verifyPublicGoogleDriveFile(
+  rawUrl: string,
+  kind: "image" | "mp3"
+): Promise<PublicVerifyResult> {
+  const label = kind === "mp3" ? "Lyria .mp3 audio file" : "generated image file";
+  const parsed = parseGoogleDriveFileUrl(rawUrl, label);
   if (!parsed.valid) {
     return { ok: false, error: parsed.error };
   }
 
   try {
-    // 1. Check the Google Drive download endpoint to verify public downloadability + .mp3 metadata
+    // 1. Check Google Drive download endpoint to verify public downloadability + expected file type
     const downloadUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(parsed.fileId)}`;
     const dlRes = await fetchFollowCheckingLogin(downloadUrl, { Range: "bytes=0-63" });
 
@@ -393,8 +449,7 @@ export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<Public
       await dlRes.cancel();
       return {
         ok: false,
-        error:
-          "Your Google Drive MP3 file is Private/Restricted. Right-click the file in Google Drive -> Share -> set General access to 'Anyone with the link', and try again.",
+        error: `Your ${label} in Google Drive is Private/Restricted. Right-click the file in Google Drive -> Share -> set General access to 'Anyone with the link', and try again.`,
       };
     }
 
@@ -402,7 +457,7 @@ export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<Public
       await dlRes.cancel();
       return {
         ok: false,
-        error: "Google Drive MP3 file not found (404). Check the link and make sure the file is public.",
+        error: `Google Drive ${label} not found (404). Check the link and make sure the file is public.`,
       };
     }
 
@@ -410,32 +465,21 @@ export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<Public
       await dlRes.cancel();
       return {
         ok: false,
-        error: `Google Drive file is not publicly accessible (HTTP ${dlRes.status}). Set sharing to 'Anyone with the link'.`,
+        error: `Google Drive ${label} is not publicly accessible (HTTP ${dlRes.status}). Set sharing to 'Anyone with the link'.`,
       };
     }
 
     const dlType = (dlRes.headers.get("content-type") || "").toLowerCase();
     const dlFilename = extractDispositionFilename(dlRes.headers.get("content-disposition"));
 
-    if (dlFilename && !dlFilename.toLowerCase().endsWith(".mp3")) {
+    const dlKindError = validateDriveFileKind({
+      kind,
+      contentType: dlType,
+      filename: dlFilename,
+    });
+    if (dlKindError) {
       await dlRes.cancel();
-      return {
-        ok: false,
-        error: `The Google Drive file must be an .mp3 audio file (detected "${dlFilename}").`,
-      };
-    }
-
-    if (
-      dlType.startsWith("image/") ||
-      dlType.startsWith("video/") ||
-      dlType.includes("application/pdf") ||
-      dlType.includes("application/vnd.google-apps.")
-    ) {
-      await dlRes.cancel();
-      return {
-        ok: false,
-        error: `The Google Drive link is not an .mp3 audio file (detected type: ${dlType.split(";")[0]}).`,
-      };
+      return { ok: false, error: dlKindError };
     }
 
     if (dlType.includes("text/html")) {
@@ -443,22 +487,23 @@ export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<Public
       if (looksLikePrivateHtml(html)) {
         return {
           ok: false,
-          error:
-            "Your Google Drive MP3 file requires sign-in or access permission. Change Share settings to 'Anyone with the link' (Public) and try again.",
+          error: `Your ${label} requires sign-in or access permission. Change Share settings to 'Anyone with the link' (Public) and try again.`,
         };
       }
       const htmlFilename = extractTitleFilename(html);
-      if (htmlFilename && /\.[a-z0-9]{2,5}$/i.test(htmlFilename) && !htmlFilename.toLowerCase().endsWith(".mp3")) {
-        return {
-          ok: false,
-          error: `The Google Drive file must be an .mp3 audio file (detected "${htmlFilename}").`,
-        };
+      const htmlKindError = validateDriveFileKind({
+        kind,
+        contentType: dlType,
+        filename: htmlFilename,
+      });
+      if (htmlKindError) {
+        return { ok: false, error: htmlKindError };
       }
     } else {
       await dlRes.cancel();
     }
 
-    // 2. Also verify the Drive /view page does not require sign-in or expose a non-MP3 filename
+    // 2. Also verify the Drive /view page does not require sign-in or contradict the expected file type
     const viewUrl = `https://drive.google.com/file/d/${encodeURIComponent(parsed.fileId)}/view`;
     const viewRes = await fetchFollowCheckingLogin(viewUrl);
 
@@ -466,8 +511,7 @@ export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<Public
       await viewRes.cancel();
       return {
         ok: false,
-        error:
-          "Your Google Drive MP3 file is set to Private/Restricted. Change General access to 'Anyone with the link' and try again.",
+        error: `Your ${label} in Google Drive is set to Private/Restricted. Change General access to 'Anyone with the link' and try again.`,
       };
     }
 
@@ -477,16 +521,17 @@ export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<Public
       if (looksLikePrivateHtml(viewHtml)) {
         return {
           ok: false,
-          error:
-            "Your Google Drive MP3 file is Private/Restricted. Change General access to 'Anyone with the link' and try again.",
+          error: `Your ${label} in Google Drive is Private/Restricted. Change General access to 'Anyone with the link' and try again.`,
         };
       }
       const viewFilename = extractTitleFilename(viewHtml);
-      if (viewFilename && /\.[a-z0-9]{2,5}$/i.test(viewFilename) && !viewFilename.toLowerCase().endsWith(".mp3")) {
-        return {
-          ok: false,
-          error: `The Google Drive file must be an .mp3 audio file (detected "${viewFilename}").`,
-        };
+      const viewKindError = validateDriveFileKind({
+        kind,
+        contentType: "",
+        filename: viewFilename,
+      });
+      if (viewKindError) {
+        return { ok: false, error: viewKindError };
       }
     } else {
       await viewRes.cancel();
@@ -497,7 +542,23 @@ export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<Public
     const message = err instanceof Error ? err.message : "Network check failed";
     return {
       ok: false,
-      error: `Unable to verify Google Drive MP3 public access right now (${message}). Ensure the file is shared publicly.`,
+      error: `Unable to verify Google Drive ${label} public access right now (${message}). Ensure the file is shared publicly.`,
     };
   }
+}
+
+/**
+ * Verifies server-side that the uploaded generated image in Google Drive is publicly accessible
+ * ("Anyone with the link") and points to an image file.
+ */
+export async function verifyPublicGoogleDriveImage(rawUrl: string): Promise<PublicVerifyResult> {
+  return verifyPublicGoogleDriveFile(rawUrl, "image");
+}
+
+/**
+ * Verifies server-side that a Google Drive MP3 link is publicly accessible ("Anyone with the link")
+ * and points to an .mp3 audio file (not a private file, folder, image, or doc).
+ */
+export async function verifyPublicGoogleDriveMp3(rawUrl: string): Promise<PublicVerifyResult> {
+  return verifyPublicGoogleDriveFile(rawUrl, "mp3");
 }

@@ -128,7 +128,7 @@ export async function getAmbassadorDashboardPayload(ambassadorId: string) {
         isUnlocked: true,
         status: (submissionDone ? "completed" : "pending") as "completed" | "pending",
         geminiPlan2027Link: submissionRow?.gemini_plan_2027_link || "",
-        geminiImageChatLink: submissionRow?.gemini_image_chat_link || "",
+        generatedImageDriveLink: submissionRow?.generated_image_drive_link || "",
         googleDocsPublicLink: submissionRow?.google_docs_public_link || "",
         lyriaChatLink: submissionRow?.lyria_chat_link || "",
         lyriaMp3DriveLink: submissionRow?.lyria_mp3_drive_link || "",

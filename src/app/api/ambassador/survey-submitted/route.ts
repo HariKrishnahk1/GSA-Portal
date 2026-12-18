@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Submit all 5 required Step 2 public links (2027 Plan Chat, Image Chat, Public Google Docs, Lyria Chat, and Public Drive MP3) first to unlock the Post Survey.",
+            "Submit all 5 required Step 2 public links (2027 Plan Chat, Generated Image Drive Link, Public Google Docs, Lyria Chat, and Public Drive MP3) first to unlock the Post Survey.",
         },
         { status: 403 }
       );

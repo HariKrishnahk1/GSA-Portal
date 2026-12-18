@@ -41,7 +41,7 @@ interface AdminAmbassadorRow {
   preSubmittedAt: string | null;
   preResponseId: string | null;
   geminiPlan2027Link: string | null;
-  geminiImageChatLink: string | null;
+  generatedImageDriveLink: string | null;
   googleDocsPublicLink: string | null;
   lyriaChatLink: string | null;
   lyriaMp3DriveLink: string | null;
@@ -867,14 +867,14 @@ export function AdminDashboardClient({
                                 >
                                   2027 Chat
                                 </a>
-                                {amb.geminiImageChatLink && (
+                                {amb.generatedImageDriveLink && (
                                   <a
-                                    href={amb.geminiImageChatLink}
+                                    href={amb.generatedImageDriveLink}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1a73e8] hover:underline"
+                                    className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:underline"
                                   >
-                                    Image Chat
+                                    Image Drive
                                   </a>
                                 )}
                                 {amb.googleDocsPublicLink && (
@@ -1223,9 +1223,9 @@ export function AdminDashboardClient({
                       Step 2 Public Link Submissions ({data.submissionsSheet.totalSubmissions})
                     </h3>
                     <p className="text-xs text-[#5f6368]">
-                      All 5 verified Step 2 links (2027 Plan Chat, Image Chat, Public Google Docs,
-                      Lyria Chat, and Public Drive MP3) are stored in the portal and included in your
-                      Excel exports.
+                      All 5 verified Step 2 links (2027 Plan Chat, Generated Image Drive Link, Public
+                      Google Docs, Lyria Chat, and Public Drive MP3) are stored in the portal and
+                      included in your Excel exports.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

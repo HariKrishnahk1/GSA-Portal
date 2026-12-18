@@ -68,7 +68,7 @@ export async function GET(request: Request) {
     string,
     {
       geminiPlan2027Link: string;
-      geminiImageChatLink: string;
+      generatedImageDriveLink: string;
       googleDocsPublicLink: string;
       lyriaChatLink: string;
       lyriaMp3DriveLink: string;
@@ -77,7 +77,7 @@ export async function GET(request: Request) {
   for (const s of submissionRows) {
     subMap.set(s.ambassador_id, {
       geminiPlan2027Link: s.gemini_plan_2027_link || "",
-      geminiImageChatLink: s.gemini_image_chat_link || "",
+      generatedImageDriveLink: s.generated_image_drive_link || "",
       googleDocsPublicLink: s.google_docs_public_link || "",
       lyriaChatLink: s.lyria_chat_link || "",
       lyriaMp3DriveLink: s.lyria_mp3_drive_link || "",
@@ -109,7 +109,7 @@ export async function GET(request: Request) {
       { header: "Pre Survey Submitted At", key: "preAt", width: 24 },
       { header: "Pre Response ID", key: "preResp", width: 28 },
       { header: "Gemini 2027 Plan Chat", key: "geminiPlan2027Link", width: 42 },
-      { header: "Gemini Image Chat", key: "geminiImageChatLink", width: 42 },
+      { header: "Generated Image Drive Link", key: "generatedImageDriveLink", width: 42 },
       { header: "Public Google Docs", key: "googleDocsPublicLink", width: 42 },
       { header: "Lyria Chat Link", key: "lyriaChatLink", width: 42 },
       { header: "Lyria MP3 Drive Link", key: "lyriaMp3DriveLink", width: 42 },
@@ -128,7 +128,7 @@ export async function GET(request: Request) {
       { header: "Department", key: "department", width: 20 },
       { header: "Pre Survey Status", key: "preStatus", width: 18 },
       { header: "Gemini 2027 Plan Chat", key: "geminiPlan2027Link", width: 42 },
-      { header: "Gemini Image Chat", key: "geminiImageChatLink", width: 42 },
+      { header: "Generated Image Drive Link", key: "generatedImageDriveLink", width: 42 },
       { header: "Public Google Docs", key: "googleDocsPublicLink", width: 42 },
       { header: "Lyria Chat Link", key: "lyriaChatLink", width: 42 },
       { header: "Lyria MP3 Drive Link", key: "lyriaMp3DriveLink", width: 42 },
@@ -158,7 +158,7 @@ export async function GET(request: Request) {
       preAt: comp?.preAt || "",
       preResp: comp?.preResp || "",
       geminiPlan2027Link: sub?.geminiPlan2027Link || "",
-      geminiImageChatLink: sub?.geminiImageChatLink || "",
+      generatedImageDriveLink: sub?.generatedImageDriveLink || "",
       googleDocsPublicLink: sub?.googleDocsPublicLink || "",
       lyriaChatLink: sub?.lyriaChatLink || "",
       lyriaMp3DriveLink: sub?.lyriaMp3DriveLink || "",

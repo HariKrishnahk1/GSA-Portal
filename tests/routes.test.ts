@@ -365,7 +365,7 @@ describe("API routes security and business logic", () => {
                   id: "sub1",
                   ambassador_id: "33333333-3333-3333-3333-333333333333",
                   gemini_plan_2027_link: "https://share.gemini.google/plan2027",
-                  gemini_image_chat_link: "https://share.gemini.google/imgchat",
+                  generated_image_drive_link: "https://drive.google.com/file/d/1PublicImgId12345/view",
                   google_docs_public_link: "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit",
                   lyria_chat_link: "https://share.gemini.google/lyriachat",
                   lyria_mp3_drive_link: "https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa/view",
@@ -523,7 +523,7 @@ describe("API routes security and business logic", () => {
           headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
           body: JSON.stringify({
             geminiPlan2027Link: "https://share.gemini.google/plan2027",
-            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            generatedImageDriveLink: "https://drive.google.com/file/d/1PublicImgId12345/view",
             googleDocsPublicLink: "https://example.com/private.docx",
             lyriaChatLink: "https://share.gemini.google/lyriachat",
             lyriaMp3DriveLink: "https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa/view",
@@ -541,6 +541,15 @@ describe("API routes security and business logic", () => {
             headers: { location: "https://accounts.google.com/v3/signin/identifier" },
           });
         }
+        if (url.includes("1PublicImgId12345")) {
+          return new Response("PNG", {
+            status: 200,
+            headers: {
+              "content-type": "image/png",
+              "content-disposition": 'attachment; filename="generated-art.png"',
+            },
+          });
+        }
         return new Response("", {
           status: 200,
           headers: {
@@ -556,7 +565,7 @@ describe("API routes security and business logic", () => {
           headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
           body: JSON.stringify({
             geminiPlan2027Link: "https://share.gemini.google/plan2027",
-            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            generatedImageDriveLink: "https://drive.google.com/file/d/1PublicImgId12345/view",
             googleDocsPublicLink: "https://docs.google.com/document/d/1PrivateDocId12345/edit",
             lyriaChatLink: "https://share.gemini.google/lyriachat",
             lyriaMp3DriveLink: "https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa/view",
@@ -566,9 +575,55 @@ describe("API routes security and business logic", () => {
       expect(privateDoc.status).toBe(400);
       expect((await privateDoc.json()).error).toContain("Private/Restricted");
 
-      // 3. Rejects Private Google Drive MP3
+      // 3. Rejects Private Google Drive Generated Image
       fetchSpy.mockImplementation(async (input: string | URL | Request) => {
         const url = String(input);
+        if (url.includes("1PrivateImgId12345")) {
+          return new Response("", { status: 403 });
+        }
+        if (url.includes("docs.google.com")) {
+          return new Response("<html><title>2027 Plan - Google Docs</title></html>", {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          });
+        }
+        return new Response("", {
+          status: 200,
+          headers: {
+            "content-type": "audio/mpeg",
+            "content-disposition": 'attachment; filename="lyria-song.mp3"',
+          },
+        });
+      });
+
+      const privateImg = await submissionsPost(
+        new Request("http://localhost:3000/api/ambassador/submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
+          body: JSON.stringify({
+            geminiPlan2027Link: "https://share.gemini.google/plan2027",
+            generatedImageDriveLink: "https://drive.google.com/file/d/1PrivateImgId12345/view",
+            googleDocsPublicLink: "https://docs.google.com/document/d/1PublicDocId12345/edit",
+            lyriaChatLink: "https://share.gemini.google/lyriachat",
+            lyriaMp3DriveLink: "https://drive.google.com/file/d/1PublicMp3Id12345/view",
+          }),
+        })
+      );
+      expect(privateImg.status).toBe(400);
+      expect((await privateImg.json()).error).toContain("Private/Restricted");
+
+      // 4. Rejects Private Google Drive MP3
+      fetchSpy.mockImplementation(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("1PublicImgId12345")) {
+          return new Response("PNG", {
+            status: 200,
+            headers: {
+              "content-type": "image/png",
+              "content-disposition": 'attachment; filename="generated-art.png"',
+            },
+          });
+        }
         if (url.includes("docs.google.com")) {
           return new Response("<html><title>2027 Plan - Google Docs</title></html>", {
             status: 200,
@@ -584,7 +639,7 @@ describe("API routes security and business logic", () => {
           headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
           body: JSON.stringify({
             geminiPlan2027Link: "https://share.gemini.google/plan2027",
-            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            generatedImageDriveLink: "https://drive.google.com/file/d/1PublicImgId12345/view",
             googleDocsPublicLink: "https://docs.google.com/document/d/1PublicDocId12345/edit",
             lyriaChatLink: "https://share.gemini.google/lyriachat",
             lyriaMp3DriveLink: "https://drive.google.com/file/d/1PrivateMp3Id12345/view",
@@ -594,11 +649,26 @@ describe("API routes security and business logic", () => {
       expect(privateMp3.status).toBe(400);
       expect((await privateMp3.json()).error).toContain("Private/Restricted");
 
-      // 4. Accepts Public Google Docs + Public Drive .mp3 even before Pre Survey is completed
+      // 5. Accepts Public Generated Image (Drive) + Public Google Docs + Public Drive .mp3
       fetchSpy.mockImplementation(async (input: string | URL | Request) => {
         const url = String(input);
         if (url.includes("docs.google.com")) {
           return new Response("<html><title>2027 Plan - Google Docs</title></html>", {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          });
+        }
+        if (url.includes("1PublicImgId12345")) {
+          if (url.includes("/uc?export=download")) {
+            return new Response("PNG", {
+              status: 200,
+              headers: {
+                "content-type": "image/png",
+                "content-disposition": 'attachment; filename="generated-art.png"',
+              },
+            });
+          }
+          return new Response("<html><title>generated-art.png - Google Drive</title></html>", {
             status: 200,
             headers: { "content-type": "text/html; charset=utf-8" },
           });
@@ -652,7 +722,7 @@ describe("API routes security and business logic", () => {
                 single: vi.fn().mockResolvedValue({
                   data: {
                     gemini_plan_2027_link: "https://share.gemini.google/plan2027",
-                    gemini_image_chat_link: "https://share.gemini.google/imgchat",
+                    generated_image_drive_link: "https://drive.google.com/file/d/1PublicImgId12345/view",
                     google_docs_public_link: "https://docs.google.com/document/d/1PublicDocId12345/edit",
                     lyria_chat_link: "https://share.gemini.google/lyriachat",
                     lyria_mp3_drive_link: "https://drive.google.com/file/d/1PublicMp3Id12345/view",
@@ -675,7 +745,7 @@ describe("API routes security and business logic", () => {
           headers: { "Content-Type": "application/json", origin: "http://localhost:3000" },
           body: JSON.stringify({
             geminiPlan2027Link: "https://share.gemini.google/plan2027",
-            geminiImageChatLink: "https://share.gemini.google/imgchat",
+            generatedImageDriveLink: "https://drive.google.com/file/d/1PublicImgId12345/view",
             googleDocsPublicLink: "https://docs.google.com/document/d/1PublicDocId12345/edit",
             lyriaChatLink: "https://share.gemini.google/lyriachat",
             lyriaMp3DriveLink: "https://drive.google.com/file/d/1PublicMp3Id12345/view",
@@ -696,7 +766,7 @@ describe("API routes security and business logic", () => {
         email: "akilrmhss@gmail.com",
         fullName: "Akil S",
         geminiPlan2027Link: "https://share.gemini.google/plan2027",
-        geminiImageChatLink: "https://share.gemini.google/imgchat",
+        generatedImageDriveLink: "https://drive.google.com/file/d/1PublicImgId12345/view",
         googleDocsPublicLink: "https://docs.google.com/document/d/1PublicDocId12345/edit",
         lyriaChatLink: "https://share.gemini.google/lyriachat",
         lyriaMp3DriveLink: "https://drive.google.com/file/d/1PublicMp3Id12345/view",
